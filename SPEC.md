@@ -217,7 +217,9 @@ not run). Plain wording; every waiting state says **"Do not register again."**
    with a recent removal, says when and where). ≥ 2 → `REGISTRATION FINDING:
    N live registrations; Midnight counts none`, pointing to the duplicate
    registrations runbook, never suggesting another registration.
-   Registrations on another Cardano network are a hint.
+   Registrations on another Cardano network with the same network id
+   (Preprod ↔ Preview) are a hint, capped at 15 s (Koios's search of the
+   mainnet validator is too slow to be worth waiting for).
 3. **Midnight has picked it up** (`dustGenerationStatus`). Within the wait:
    `WAIT FINDING … expect it after <time>. Do not register again.` Past 24 h:
    `ESCALATE FINDING`. `--dust` checks the DUST address on both chains.
@@ -226,11 +228,19 @@ not run). Plain wording; every waiting state says **"Do not register again."**
    single registration's block time and the history (two live
    registrations at any time in between). Prints `k of N created after the
    registration`. Midnight's side: **per UTXO** from the
-   `dustGenerations(dustAddress, startIndex, endIndex)` subscription where the
-   indexer serves it (tried first on Preview's public indexer); otherwise the
+   `dustGenerations(dustAddress, blockHash, dtimeCutoffHeight)` subscription
+   (graphql-transport-ws, a snapshot at the tip: generation outputs, then
+   dtime updates for spent backing NIGHT, then progress, then complete) where
+   the indexer serves it without a header, which Preview's public indexer does
+   (measured 2026-12-06, about 2 s); otherwise the
    **aggregate** fallback, as the servicedesk script does: `dustGenerations`
    `nightBalance` vs cNIGHT held, split into older than the wait (must be
    counted) and newer (not yet). The output says which method it used.
+   Only the asset name Midnight counts is cNIGHT (empty on the test networks,
+   `NIGHT` on mainnet); tokens under the policy with another name are a
+   `NIGHT note`. With per-UTXO data, `check` also reports whether the
+   generating outputs match the cNIGHT UTXOs one to one, which is the
+   "one DUST coin per cNIGHT UTXO" measurement.
 5. **Equal sizes.** Max − min across the cNIGHT UTXOs; with `--plan`, each
    against the planned size (tolerance 1 STAR) and the count against N.
    Unequal is a `LAYOUT note` with the reason (the wallet spends the smallest
@@ -251,7 +261,14 @@ time), `READY` ("Midnight is generating for every UTXO; a wallet shows it on
 wallet SDK 2.x with an indexer on 4.4.101+").
 
 `currentCapacity` is always "DUST generated, before fees", never a balance.
-`--json` writes the facts and verdict for scripts.
+`--json` writes the facts and verdict for scripts. Exit 0 is `READY`, or with
+`--cardano-only` `REGISTRATION ok` (registered once and holding cNIGHT).
+
+Fixtures: `npm run record:check` surveys the live registrations at the Preview
+mapping validator, records a real key in each state it finds, and sanitizes
+the facts (every identifier mapped consistently). States no live key shows
+are derived from a recorded fixture by one stated change and marked
+`derived`.
 
 ## 5. Command: `split`
 

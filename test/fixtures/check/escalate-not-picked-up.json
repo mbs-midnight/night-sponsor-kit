@@ -1,0 +1,81 @@
+{
+  "name": "escalate-not-picked-up",
+  "kind": "derived",
+  "from": "split-next",
+  "note": "now = 25 h after the registration, Midnight not registered",
+  "expect": {
+    "verdict": "ESCALATE FINDING",
+    "code": 2
+  },
+  "facts": {
+    "net": "preview",
+    "now": 1794498156,
+    "stake": "stake_test1up60vc57qzptptch676sfugepqwrp6a6v0f49gygf4pt4psuhfkmg",
+    "credential": "74f6629e0082b0af17d7b504f119081c30ebba63d352a0884d42ba86",
+    "live": [
+      {
+        "tx": "94d53d0a559e6c8a9dc2467fbeea983f6412b33707e3facd1a26c99ff1690eb8",
+        "ix": 0,
+        "time": 1794408156,
+        "dust": "9a28f793c6ee897339acd22a3cb0db88b8331f8acce06d4ce077e5f46f42403f37"
+      }
+    ],
+    "others": [],
+    "history": {
+      "events": [
+        {
+          "type": "registered",
+          "ref": "94d53d0a559e6c8a9dc2467fbeea983f6412b33707e3facd1a26c99ff1690eb8#0",
+          "tx": "94d53d0a559e6c8a9dc2467fbeea983f6412b33707e3facd1a26c99ff1690eb8",
+          "time": 1794408156,
+          "dust": "9a28f793c6ee897339acd22a3cb0db88b8331f8acce06d4ce077e5f46f42403f37"
+        }
+      ],
+      "read": 3
+    },
+    "utxos": [
+      {
+        "ref": "94d53d0a559e6c8a9dc2467fbeea983f6412b33707e3facd1a26c99ff1690eb8#1",
+        "address": "addr_test1qrn7utyhmy84n65hyk37kymw7gykk7g0vn230xv340zeajr57e3fuqyzkzh304a4qnc3jzquxr4m5c7n22sgsn2zh2rqnz0vg2",
+        "time": 1794408156,
+        "star": "1000000000n",
+        "otherNameStar": "0n"
+      }
+    ],
+    "midnight": {
+      "status": {
+        "registered": false,
+        "dustAddress": "mn_dust_preview1ng500y7xa6yhxwdv6g4revxm3zurx8u2ensx6n8qwljlgm6zgqlnwvple2k",
+        "nightBalance": "1000000000n",
+        "generationRate": "8267000000000n",
+        "currentCapacity": "5000000000000000000n",
+        "maxCapacity": "5000000000000000000n",
+        "utxoTxHash": null,
+        "utxoOutputIndex": null
+      },
+      "registrations": [
+        {
+          "dustAddress": "mn_dust_preview1ng500y7xa6yhxwdv6g4revxm3zurx8u2ensx6n8qwljlgm6zgqlnwvple2k",
+          "valid": true,
+          "nightBalance": "1000000000n",
+          "generationRate": "8267000000000n",
+          "maxCapacity": "5000000000000000000n",
+          "currentCapacity": "5000000000000000000n",
+          "utxoTxHash": "94d53d0a559e6c8a9dc2467fbeea983f6412b33707e3facd1a26c99ff1690eb8",
+          "utxoOutputIndex": 0
+        }
+      ],
+      "perUtxo": {
+        "outputs": [
+          {
+            "value": "1000000000n",
+            "initialValue": "0n",
+            "ctime": 1794408156,
+            "dtime": null
+          }
+        ],
+        "atBlock": 430510
+      }
+    }
+  }
+}

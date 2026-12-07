@@ -14,7 +14,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "cli": "tsx src/cli.ts",
-    "record": "tsx scripts/record-fixtures.ts"
+    "record": "tsx scripts/record-fixtures.ts",
+    "record:check": "tsx scripts/record-check-fixtures.ts"
   },
   "dependencies": {
     "@emurgo/cardano-serialization-lib-nodejs": "17.0.0",

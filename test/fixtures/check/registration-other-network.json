@@ -1,0 +1,41 @@
+{
+  "name": "registration-other-network",
+  "kind": "recorded",
+  "note": "A key registered on Preprod, checked on Preview.",
+  "recordedAt": "2026-12-07T00:29:40.000Z",
+  "expect": {
+    "verdict": "REGISTRATION FINDING",
+    "code": 2
+  },
+  "facts": {
+    "net": "preview",
+    "now": 1796603380,
+    "stake": "stake_test1urwkgckjc698h4drhdk08vt70flkpf0rnfsd5t0lxaj8v3g2jtl87",
+    "credential": "dd6462d2c68a7bd5a3bb6cf3b17e7a7f60a5e39a60da2dff37647645",
+    "live": [],
+    "others": [
+      {
+        "net": "preprod",
+        "count": 1
+      }
+    ],
+    "history": {
+      "events": [],
+      "read": 8
+    },
+    "utxos": [],
+    "midnight": {
+      "status": {
+        "registered": false,
+        "dustAddress": null,
+        "nightBalance": "0n",
+        "generationRate": "0n",
+        "currentCapacity": "0n",
+        "maxCapacity": "0n",
+        "utxoTxHash": null,
+        "utxoOutputIndex": null
+      },
+      "registrations": []
+    }
+  }
+}
