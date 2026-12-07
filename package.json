@@ -1,0 +1,32 @@
+{
+  "name": "night-sponsor-kit",
+  "version": "0.1.0-dev",
+  "description": "Turn a NIGHT Estimator result into a provisioned DUST sponsor: plan, check and split cNIGHT for DUST generation. Never handles keys.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": { "night-sponsor-kit": "dist/cli.js" },
+  "files": ["dist", "README.md", "SPEC.md", "LICENSE", "NOTICE"],
+  "engines": { "node": ">=22.12" },
+  "repository": { "type": "git", "url": "git+https://github.com/mbs-midnight/night-sponsor-kit.git" },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "cli": "tsx src/cli.ts",
+    "record": "tsx scripts/record-fixtures.ts"
+  },
+  "dependencies": {
+    "@emurgo/cardano-serialization-lib-nodejs": "17.0.0",
+    "commander": "^15.1.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.7",
+    "eslint": "^10.16.0",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "source": "https://raw.githubusercontent.com/midnightntwrk/midnight-node/d5b6c8a72fe8bf795f7c62f213cb5d3b249472dd/res/mainnet/cnight-config.json",
+  "addresses": {
+    "mapping_validator_address": "addr1w9e7ft4rrdd4rkdseguxr9hudfxyytm5ckh2qy0yhz7lfeg9lvhq7",
+    "auth_token_asset_name": "",
+    "cnight_policy_id": "0691b2fecca1ac4f53cb6dfb00b7013e561d1f34403b957cbb5af1fa",
+    "cnight_asset_name": "NIGHT"
+  }
+}

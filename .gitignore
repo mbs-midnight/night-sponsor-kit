@@ -5,9 +5,9 @@ coverage/
 .env
 .env.*
 !.env.example
-# Outputs of the CLI, which may name real addresses
-plan.json
-check.json
-split.*
-signed.*
+# Outputs of the CLI in the project root, which may name real addresses
+/plan.json
+/check.json
+/split.*
+/signed.*
 .DS_Store
