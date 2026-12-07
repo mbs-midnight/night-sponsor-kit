@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+# Outputs of the CLI, which may name real addresses
+plan.json
+check.json
+split.*
+signed.*
+.DS_Store

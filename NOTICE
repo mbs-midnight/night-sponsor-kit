@@ -1,0 +1,6 @@
+night-sponsor-kit
+Copyright 2026 the night-sponsor-kit authors
+
+This product includes code ported from the midnightntwrk/servicedesk repository
+(runbooks/cnight-dust-after-registration-runbook/scripts/check-dust-registration.mjs),
+Copyright Midnight Foundation, licensed under the Apache License, Version 2.0.
