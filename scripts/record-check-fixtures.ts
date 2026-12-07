@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stakeAddressOf } from '../src/cardano/address.js';
 import { koiosClient } from '../src/cardano/koios.js';
-import { parseDatum } from '../src/cardano/registrations.js';
+import { allRegistrations, parseDatum } from '../src/cardano/registrations.js';
 import { gatherFacts, toJson, type CheckFacts, type PlanSummary } from '../src/check/facts.js';
 import { report, type Verdict } from '../src/check/report.js';
 import { indexerClient, indexerConfig } from '../src/midnight/indexer.js';
@@ -72,15 +72,7 @@ function derived(name: string, from: string, note: string, change: (f: CheckFact
 
 // ---- Survey ----------------------------------------------------------------
 console.log('Surveying the Preview mapping validator…');
-const regs: { credential: string; time: number; dust?: string }[] = [];
-for (let off = 0; ; off += 500) {
-  const rows = await koios.post<{ block_time: number; inline_datum?: { bytes?: string } }[]>(`/address_utxos?offset=${off}&limit=500`, { _addresses: [net.mappingValidator], _extended: true });
-  for (const r of rows) {
-    const d = parseDatum(r.inline_datum?.bytes ?? undefined);
-    if (d) regs.push({ credential: d.credential, time: r.block_time, dust: d.dust });
-  }
-  if (rows.length < 500) break;
-}
+const regs = await allRegistrations(koios, net);
 const byCred = new Map<string, number>();
 for (const r of regs) byCred.set(r.credential, (byCred.get(r.credential) ?? 0) + 1);
 const singles = regs.filter((r) => byCred.get(r.credential) === 1);

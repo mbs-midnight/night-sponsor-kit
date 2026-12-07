@@ -213,13 +213,15 @@ not run). Plain wording; every waiting state says **"Do not register again."**
 1. **Address.** Stake address or base address → stake credential. Refuses
    enterprise, Byron, script-stake and wrong-network addresses with the reason.
 2. **Exactly one live registration** at the mapping validator for the stake
-   credential (Koios, datum filter). 0 → `REGISTRATION FINDING` (register once;
+   credential: a validator UTXO that carries the auth token and a registration
+   datum naming it. The validator's whole UTXO set is read once with Koios
+   `address_info` (about 2 s on mainnet, where a datum-filtered
+   `address_utxos` takes most of a minute). 0 → `REGISTRATION FINDING` (register once;
    with a recent removal, says when and where). ≥ 2 → `REGISTRATION FINDING:
    N live registrations; Midnight counts none`, pointing to the duplicate
    registrations runbook, never suggesting another registration.
    Registrations on another Cardano network with the same network id
-   (Preprod ↔ Preview) are a hint, capped at 15 s (Koios's search of the
-   mainnet validator is too slow to be worth waiting for).
+   (Preprod ↔ Preview) are a hint, capped at 15 s.
 3. **Midnight has picked it up** (`dustGenerationStatus`). Within the wait:
    `WAIT FINDING … expect it after <time>. Do not register again.` Past 24 h:
    `ESCALATE FINDING`. `--dust` checks the DUST address on both chains.
@@ -293,6 +295,11 @@ address the same keys control.
 - N ≤ the per-transaction limit, recomputed on the real inputs (else the v0.2
   message, as in `plan`).
 - Enough ADA at the stake key for the outputs, the fee and the change.
+- Not already split: if the key's cNIGHT is already in N UTXOs within 1 STAR of
+  each other, all made after the registration, there is nothing to do.
+- Every cNIGHT UTXO is key-locked (a base address with a key payment part) and
+  carries no reference script (which would raise the fee); otherwise move it
+  first.
 
 ### Destination
 
@@ -325,8 +332,16 @@ an attack, and the kit writes nothing.
 
 Inputs: every cNIGHT UTXO at the stake key, then ADA-only UTXOs at the stake
 key largest first (from `night-splitter`). Change to the destination address.
-TTL = tip slot + `--ttl-hours` (default 24, for custodians). Protocol
-parameters from Koios. Encoding meets CIP-21 so Ledger and Trezor can sign.
+TTL = tip slot + `--ttl-hours` (default 24, at most 720, for custodians).
+Protocol parameters from Koios. Encoding meets CIP-21 so Ledger and Trezor can
+sign: definite lengths, minimal heads, canonical map order, inputs sorted, the
+input set under tag 258 (Conway). The fee assumes the witness set `assemble`
+writes (one key witness per distinct payment key, under tag 258), so the
+signed transaction's fee is exactly the minimum.
+
+Exit codes: 0 written; 2 a precondition refused, with the reason; 1 could not
+run, or an invariant failed (nothing written). Existing output files need
+`--force`.
 
 ### Output files
 
@@ -354,7 +369,11 @@ a custodian's witness set) into the signed transaction: `signed.cbor.hex` and a
 `signed.tx.json` text envelope. No keys, no network, **no submit**. It checks
 that the body is byte-identical to the one `split` wrote (by transaction id),
 that every witness verifies against that id, and that the payment keys the
-inputs need are all present; it reports any missing.
+inputs need are all present; it reports any missing. It reads the signer list
+and the inputs from `split.summary.json` (beside the transaction, or
+`--summary`), and re-runs the invariants offline against those inputs. A valid
+witness for a key the split does not need is dropped with a note (it would
+make the fee too low). The signed transaction keeps the body's bytes exactly.
 
 ### Signing paths (documented in the README)
 
@@ -396,12 +415,14 @@ src/
   cli.ts                     commander wiring
   commands/{plan,check,split,assemble}.ts
   estimator/client.ts        URL resolution, API version pin
-  cardano/{koios,sizing,address,registration,split-tx,invariants}.ts
+  cardano/{koios,sizing,address,registrations,cbor,split-tx,invariants,witness}.ts
+  split/{facts,summary}.ts    split's chain reads, decision and output files
   midnight/{indexer,schema-probe}.ts
   plan/{model,report}.ts
   networks.ts units.ts http.ts
 scripts/record-fixtures.ts   refreshes test/fixtures from public endpoints
-test/fixtures/{estimator,koios,node,indexer}/
+scripts/record-{check,split}-fixtures.ts   records sanitized Preview keys
+test/fixtures/{estimator,koios,node,check,split}/
 ```
 
 ## 9. Test plan

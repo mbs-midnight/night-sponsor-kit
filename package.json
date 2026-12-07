@@ -4,10 +4,23 @@
   "description": "Turn a NIGHT Estimator result into a provisioned DUST sponsor: plan, check and split cNIGHT for DUST generation. Never handles keys.",
   "license": "Apache-2.0",
   "type": "module",
-  "bin": { "night-sponsor-kit": "dist/cli.js" },
-  "files": ["dist", "README.md", "SPEC.md", "LICENSE", "NOTICE"],
-  "engines": { "node": ">=22.12" },
-  "repository": { "type": "git", "url": "git+https://github.com/mbs-midnight/night-sponsor-kit.git" },
+  "bin": {
+    "night-sponsor-kit": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "SPEC.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mbs-midnight/night-sponsor-kit.git"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
@@ -15,7 +28,8 @@
     "test": "vitest run",
     "cli": "tsx src/cli.ts",
     "record": "tsx scripts/record-fixtures.ts",
-    "record:check": "tsx scripts/record-check-fixtures.ts"
+    "record:check": "tsx scripts/record-check-fixtures.ts",
+    "record:split": "tsx scripts/record-split-fixtures.ts"
   },
   "dependencies": {
     "@emurgo/cardano-serialization-lib-nodejs": "17.0.0",

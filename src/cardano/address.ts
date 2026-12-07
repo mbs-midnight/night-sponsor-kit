@@ -132,3 +132,31 @@ export function networkForKey(key: { mainnet: boolean }, given: string | undefin
   return { net: g };
 }
 
+
+export type AddressParts =
+  | { kind: 'base-key'; networkId: number; payment: string; stake: string; error?: undefined }
+  | { kind: 'other'; error: string };
+
+/**
+ * The payment and stake key hashes of a base address whose two parts are both
+ * keys (header type 0), or why the address is not one.
+ */
+export function baseKeyParts(addr: string): AddressParts {
+  const d = bech32Decode(addr);
+  if (!d || d.encoding !== 'bech32' || !/^addr(_test)?$/.test(d.hrp)) return { kind: 'other', error: 'not a Cardano payment address' };
+  const type = d.bytes[0] >> 4;
+  const networkId = d.bytes[0] & 0x0f;
+  if ((d.hrp === 'addr') !== (networkId === 1)) return { kind: 'other', error: 'its prefix and network id disagree' };
+  if (type === 6) return { kind: 'other', error: 'an enterprise address (no stake key)' };
+  if (type === 7) return { kind: 'other', error: 'a script enterprise address' };
+  if (type === 4 || type === 5) return { kind: 'other', error: 'a pointer address' };
+  if (type === 1 || type === 3) return { kind: 'other', error: 'its payment part is a script, not a key' };
+  if (type === 2) return { kind: 'other', error: 'its stake part is a script, not a key' };
+  if (type !== 0 || d.bytes.length !== 57) return { kind: 'other', error: 'not a base address' };
+  return { kind: 'base-key', networkId, payment: hex(d.bytes.slice(1, 29)), stake: hex(d.bytes.slice(29, 57)) };
+}
+
+/** A base address (key payment, key stake) from its parts. */
+export function baseAddressOf(net: NetworkConfig, payment: string, stake: string): string {
+  return bech32Encode(net.addrHrp, Buffer.from(`0${net.cardanoNetworkId}${payment}${stake}`, 'hex'));
+}
