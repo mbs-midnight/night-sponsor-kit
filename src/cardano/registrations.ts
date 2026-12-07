@@ -2,6 +2,7 @@
 // history for one stake key, and the cNIGHT the key holds. Koios, keyless.
 // Ported from check-dust-registration.mjs in midnightntwrk/servicedesk
 // (Apache-2.0); see NOTICE.
+import { bech32Decode, hex } from './address.js';
 import type { KoiosClient } from './koios.js';
 import type { NetworkConfig } from '../networks.js';
 
@@ -38,26 +39,52 @@ interface KoiosUtxo {
   asset_list?: { policy_id: string; asset_name: string | null; quantity: string }[] | null;
 }
 
-/** Live registrations at the validator whose datum matches a Koios "like" pattern (* is %2A). */
-async function registrationsLike(koios: KoiosClient, net: NetworkConfig, pattern: string): Promise<(Registration & { credential: string })[]> {
-  const filter = `${encodeURIComponent('inline_datum->>bytes')}=like.${pattern}`;
-  const rows = await koios.post<KoiosUtxo[]>(`/address_utxos?${filter}`, { _addresses: [net.mappingValidator], _extended: true });
-  return rows
+/** The auth token's policy: the validator's script hash, from its address (bech32, no CSL needed). */
+function authPolicy(net: NetworkConfig): string {
+  const d = bech32Decode(net.mappingValidator);
+  if (!d) throw new Error(`${net.mappingValidator} is not a Bech32 address`);
+  return hex(d.bytes.slice(1));
+}
+
+const validatorSets = new WeakMap<KoiosClient, Map<string, Promise<KoiosUtxo[]>>>();
+
+/**
+ * The validator's whole UTXO set, read once per client. Koios address_info
+ * answers in seconds where a filtered address_utxos takes most of a minute on
+ * the mainnet validator.
+ */
+function validatorUtxos(koios: KoiosClient, net: NetworkConfig): Promise<KoiosUtxo[]> {
+  let byAddr = validatorSets.get(koios);
+  if (!byAddr) validatorSets.set(koios, (byAddr = new Map()));
+  let p = byAddr.get(net.mappingValidator);
+  if (!p) {
+    p = koios.post<{ utxo_set?: KoiosUtxo[] }[]>('/address_info', { _addresses: [net.mappingValidator] }).then((rows) => rows[0]?.utxo_set ?? []);
+    p.catch(() => byAddr.delete(net.mappingValidator));
+    byAddr.set(net.mappingValidator, p);
+  }
+  return p;
+}
+
+/** Live registrations: validator UTXOs that carry the auth token and a registration datum. */
+export async function allRegistrations(koios: KoiosClient, net: NetworkConfig): Promise<(Registration & { credential: string })[]> {
+  const policy = authPolicy(net);
+  return (await validatorUtxos(koios, net))
+    .filter((u) => (u.asset_list ?? []).some((a) => a.policy_id === policy && BigInt(a.quantity) > 0n))
     .map((u) => ({ u, d: parseDatum(u.inline_datum?.bytes ?? undefined) }))
     .filter((x): x is { u: KoiosUtxo; d: NonNullable<ReturnType<typeof parseDatum>> } => Boolean(x.d))
     .map(({ u, d }) => ({ tx: u.tx_hash, ix: u.tx_index, time: u.block_time, credential: d.credential, dust: d.dust }))
-    .sort((a, b) => a.time - b.time);
+    .sort((a, b) => a.time - b.time || a.tx.localeCompare(b.tx) || a.ix - b.ix);
 }
 
 export async function liveRegistrations(koios: KoiosClient, net: NetworkConfig, credential: string): Promise<Registration[]> {
-  return (await registrationsLike(koios, net, `${DATUM_PREFIX}${credential}%2A`))
+  return (await allRegistrations(koios, net))
     .filter((r) => r.credential === credential)
     .map(({ credential: _c, ...r }) => r);
 }
 
 /** Stake credentials (other than `credential`) with a live registration to this DUST key. */
 export async function credentialsForDust(koios: KoiosClient, net: NetworkConfig, dust: string, credential: string): Promise<string[]> {
-  const rows = await registrationsLike(koios, net, `%2A${dust}%2A`);
+  const rows = await allRegistrations(koios, net);
   return [...new Set(rows.filter((r) => r.dust === dust && r.credential !== credential).map((r) => r.credential))];
 }
 
