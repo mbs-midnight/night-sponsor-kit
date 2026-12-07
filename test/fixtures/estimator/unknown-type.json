@@ -1,0 +1,14 @@
+{
+  "url": "https://night-fee-estimator.vercel.app/api/estimate?tx=nope:1",
+  "method": "GET",
+  "status": 400,
+  "body": {
+    "ok": false,
+    "errors": [
+      "tx=nope:1: unknown transaction type; one of transfer_guaranteed, call_light, call_typical, call_heavy_state, call_c2c, call_event, shielded_transfer_2, deploy"
+    ],
+    "apiVersion": "2",
+    "docs": "https://night-fee-estimator.vercel.app/sizing.md"
+  },
+  "recordedAt": "2026-12-06T23:06:29.548Z"
+}

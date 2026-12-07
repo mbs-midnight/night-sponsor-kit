@@ -1,0 +1,18 @@
+{
+  "url": "https://api.koios.rest/api/v1/tip",
+  "method": "GET",
+  "status": 200,
+  "body": [
+    {
+      "hash": "70c11695c76d9d4fae9143c44d663f066769a5fd32cd643c27ba2de74bdc2aaf",
+      "epoch_no": 672,
+      "era": "Conway",
+      "abs_slot": 205032067,
+      "epoch_slot": 91267,
+      "block_height": 14295670,
+      "block_no": 14295670,
+      "block_time": 1796598358
+    }
+  ],
+  "recordedAt": "2026-12-06T23:06:30.563Z"
+}

@@ -1,0 +1,95 @@
+{
+  "url": "https://night-fee-estimator.vercel.app/api/estimate?tx=call_light:20000&peakTxPerHour=3000&peakHours=2",
+  "method": "GET",
+  "status": 200,
+  "body": {
+    "ok": true,
+    "recommendedNight": 7102.62,
+    "sizedBy": "daily burn",
+    "constraints": {
+      "nightForDailyBurn": 5682.09,
+      "nightForPeakRefill": 5682.09,
+      "nightForPeakReservoir": 240.65,
+      "nightForPeakDay": 710.25,
+      "nightLargestConstraint": 5682.09,
+      "bufferPct": 25
+    },
+    "dailyDustBurn": 4058.5417,
+    "dailyDustGeneration": 5073.1771,
+    "txPerDay": 20000,
+    "averageFeeDust": 0.202927,
+    "feePerTransaction": [
+      {
+        "presetId": "call_light",
+        "label": "Contract call, light",
+        "txPerDay": 20000,
+        "feeDust": 0.202927,
+        "dailyDust": 4058.5417
+      }
+    ],
+    "wallets": {
+      "txInFlightAtPeak": 35,
+      "walletCount": 4,
+      "utxoCountPerWallet": 10,
+      "utxoCount": 40,
+      "nightPerWallet": 1775.65,
+      "nightPerUtxo": 177.57,
+      "dustPerUtxoWhenFull": 887.827,
+      "largestFeeDust": 0.202927
+    },
+    "reservoir": {
+      "fullDust": 35513.08,
+      "usedByWorstStretchDust": 794.8,
+      "refillHours": 9.66,
+      "runwayDaysWithoutGeneration": 8.75
+    },
+    "warnings": [],
+    "inputs": {
+      "tx": [
+        {
+          "presetId": "call_light",
+          "txPerDay": 20000,
+          "label": "Contract call, light"
+        }
+      ],
+      "peakTxPerHour": 3000,
+      "peakHours": 2,
+      "peakCountPerDay": 1,
+      "peakDayTx": null,
+      "inflightSeconds": 42,
+      "utxoCountPerWallet": 10,
+      "bufferPct": 25,
+      "priceMultiple": 1,
+      "regime": "write"
+    },
+    "parameters": {
+      "asOfBlock": 3767537,
+      "asOfDate": "2026-12-06T15:16:30.000Z",
+      "network": "mainnet",
+      "ledger": "ledger 9 (9.1.0.x)",
+      "overallPriceDustPerFullBlock": 10,
+      "minBlockPriceDustPerFullBlock": 10,
+      "priceUsedDustPerFullBlock": 10,
+      "regime": "write",
+      "factors": {
+        "read": 0.5714285714285714,
+        "compute": 0.5714285714285714,
+        "block": 0.5714285714285714,
+        "write": 2.2857142857142856
+      },
+      "dust": {
+        "dustCapPerNight": 5,
+        "dustPerNightPerDay": 0.7142688,
+        "timeToCapSeconds": 604815
+      },
+      "blockTimeSeconds": 6
+    },
+    "modelVersion": "3.1.0",
+    "apiVersion": "2",
+    "pageUrl": "https://night-fee-estimator.vercel.app/?tx=call_light:20000&peakTxPerHour=3000",
+    "method": "https://night-fee-estimator.vercel.app/sizing.md",
+    "notes": [],
+    "commit": "5404c32"
+  },
+  "recordedAt": "2026-12-06T23:06:28.950Z"
+}
