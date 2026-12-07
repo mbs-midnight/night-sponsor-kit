@@ -1,0 +1,116 @@
+{
+  "name": "with-ada-only-inputs",
+  "kind": "recorded",
+  "note": "Registered once and active; cNIGHT in one to three UTXOs, with ADA-only UTXOs beside them.",
+  "recordedAt": "2026-12-07T04:14:00.000Z",
+  "facts": {
+    "net": "preview",
+    "now": 1796616840,
+    "stake": "stake_test1uq2g4schuq50fh4yrumhu36a3e7mkrgzljphm8eugf4cnpske67ax",
+    "credential": "148ac317e028f4dea41f377e475d8e7dbb0d02fc837d9f3c426b8986",
+    "live": [
+      {
+        "tx": "b317f0c72aeb91d67d328a5702294a485da94111f0ac1ea665e08675d46486b5",
+        "ix": 0,
+        "time": 1795817863,
+        "dust": "ad3f732e0b7d1400fe2f99221255ff8996d8c741ecb11b5e8a5d83b457a149ba6e"
+      }
+    ],
+    "utxos": [
+      {
+        "tx": "bbfc4d3c98799f27a7b518a3d41212fe002838d3c9dde5f3024f7763b0ad07f4",
+        "ix": 0,
+        "address": "addr_test1qpd6alhfjz97q27err2x54zvg7gegz7se388qtrgxrfs6cg53tp30cpg7n02g8eh0er4mrnahvxs9lyr0k0ncsnt3xrq37yx87",
+        "lovelace": "5000000n",
+        "assets": [],
+        "time": 1795816947,
+        "referenceScript": false
+      },
+      {
+        "tx": "baa5d51df09b5e6ca5ade322c05a32d32ddf6b861fb79f7b18f57897d53bf298",
+        "ix": 1,
+        "address": "addr_test1qpd6alhfjz97q27err2x54zvg7gegz7se388qtrgxrfs6cg53tp30cpg7n02g8eh0er4mrnahvxs9lyr0k0ncsnt3xrq37yx87",
+        "lovelace": "16791179n",
+        "assets": [],
+        "time": 1795817517,
+        "referenceScript": false
+      },
+      {
+        "tx": "401d48cddd248dd6cfc6f044a9dd8f5d478fff6fa053f4863f76ec48c05d25f0",
+        "ix": 0,
+        "address": "addr_test1qpd6alhfjz97q27err2x54zvg7gegz7se388qtrgxrfs6cg53tp30cpg7n02g8eh0er4mrnahvxs9lyr0k0ncsnt3xrq37yx87",
+        "lovelace": "2000000n",
+        "assets": [],
+        "time": 1795817676,
+        "referenceScript": false
+      },
+      {
+        "tx": "401d48cddd248dd6cfc6f044a9dd8f5d478fff6fa053f4863f76ec48c05d25f0",
+        "ix": 1,
+        "address": "addr_test1qpd6alhfjz97q27err2x54zvg7gegz7se388qtrgxrfs6cg53tp30cpg7n02g8eh0er4mrnahvxs9lyr0k0ncsnt3xrq37yx87",
+        "lovelace": "6106995n",
+        "assets": [],
+        "time": 1795817676,
+        "referenceScript": false
+      },
+      {
+        "tx": "abcbed0901ac8a3e69d7c5e62097188829292cd64fe06a1b035657407ad13869",
+        "ix": 1,
+        "address": "addr_test1qpd6alhfjz97q27err2x54zvg7gegz7se388qtrgxrfs6cg53tp30cpg7n02g8eh0er4mrnahvxs9lyr0k0ncsnt3xrq37yx87",
+        "lovelace": "2146815n",
+        "assets": [],
+        "time": 1795817488,
+        "referenceScript": false
+      },
+      {
+        "tx": "c757810767f8fd497fdb9b6313ecfc104f79aced1ef916507f53068d403b35de",
+        "ix": 0,
+        "address": "addr_test1qpd6alhfjz97q27err2x54zvg7gegz7se388qtrgxrfs6cg53tp30cpg7n02g8eh0er4mrnahvxs9lyr0k0ncsnt3xrq37yx87",
+        "lovelace": "1332959n",
+        "assets": [
+          {
+            "policy": "d2dbff622e509dda256fedbd31ef6e9fd98ed49ad91d5c0e07f68af1",
+            "name": "",
+            "quantity": "100n"
+          }
+        ],
+        "time": 1795817956,
+        "referenceScript": false
+      },
+      {
+        "tx": "b317f0c72aeb91d67d328a5702294a485da94111f0ac1ea665e08675d46486b5",
+        "ix": 1,
+        "address": "addr_test1qpd6alhfjz97q27err2x54zvg7gegz7se388qtrgxrfs6cg53tp30cpg7n02g8eh0er4mrnahvxs9lyr0k0ncsnt3xrq37yx87",
+        "lovelace": "4146815n",
+        "assets": [],
+        "time": 1795817863,
+        "referenceScript": false
+      }
+    ],
+    "params": {
+      "epoch": 1504,
+      "tipSlot": 129960739,
+      "tipTime": 1796616739,
+      "minFeeA": "44n",
+      "minFeeB": "155381n",
+      "coinsPerUtxoByte": "4310n",
+      "maxTxSize": 16384,
+      "maxValSize": 5000,
+      "keyDeposit": "2000000n",
+      "poolDeposit": "500000000n",
+      "source": "koios:https://preview.koios.rest/api/v1/epoch_params?_epoch_no=1504"
+    },
+    "midnight": {
+      "status": {
+        "registered": true,
+        "dustAddress": "mn_dust_preview145lhxtst052qpl30ny3py40l3xtd336pajc3kh52tkpmg4apfxaxuypywzw",
+        "nightBalance": "100n",
+        "generationRate": "826700n",
+        "currentCapacity": "500000000000n",
+        "maxCapacity": "500000000000n",
+        "utxoTxHash": "b317f0c72aeb91d67d328a5702294a485da94111f0ac1ea665e08675d46486b5",
+        "utxoOutputIndex": 0
+      }
+    }
+  }
+}

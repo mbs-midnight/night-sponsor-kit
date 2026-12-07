@@ -9,8 +9,8 @@ The kit reads public data and builds unsigned transactions. **It never asks
 for a seed, mnemonic, signing key or password, never signs, and never
 submits.**
 
-Status: v0.1 in progress. `plan` and `check` are here; `split` and `assemble`
-follow. The design is in [SPEC.md](SPEC.md).
+Status: v0.1. `plan`, `check`, `split` and `assemble` are here; the Preview
+end-to-end test is next. The design is in [SPEC.md](SPEC.md).
 
 > **Unverified for cNIGHT:** that each cNIGHT UTXO backs its own DUST coin, and
 > so adds one transaction in flight. It is measured for NIGHT held on Midnight;
@@ -30,7 +30,7 @@ follow. The design is in [SPEC.md](SPEC.md).
    tells you when.
 5. **Split** soon after: `split` builds an unsigned transaction that turns the
    one UTXO into N equal ones at your own address. Sign it with your wallet,
-   hardware wallet or custodian.
+   hardware wallet or custodian, and `assemble` the signatures.
 6. **Wait** again, then the DUST ramps up. `check` says READY.
 
 ## Install
@@ -108,6 +108,113 @@ reads each DUST generation output through the `dustGenerations` subscription
 and compares them one to one with the cNIGHT UTXOs. Elsewhere it uses the
 indexer's totals and says so; set `INDEXER_WS_URL` to try the subscription.
 
+## `split`
+
+```bash
+night-sponsor-kit split stake1… --plan plan.json [--to addr1q…] [--ttl-hours 24] [--out split]
+```
+
+Builds an **unsigned** Conway transaction that spends every cNIGHT UTXO at the
+stake key (and ADA-only UTXOs at the same key, largest first, only as many as
+needed) and returns the cNIGHT as the plan's N equal UTXOs, each with its
+min-ADA, plus one change output. Everything goes to one address: `--to`, or by
+default the address of the largest cNIGHT input. Any cNIGHT beyond the plan is
+spread over the N UTXOs; any other token comes back in the change.
+
+It refuses, with the reason (exit 2), unless the stake key has exactly one live
+registration, Midnight has picked it up (as `check` says SPLIT next), the key
+holds at least the plan's cNIGHT and enough ADA, and the N outputs fit one
+transaction.
+
+**What it checks on the encoded transaction before writing anything:**
+
+- every output pays a payment key that signs one of the inputs, **and** carries
+  the registered stake key. `--to` must satisfy both or `split` refuses; there
+  is no override. An enterprise, script or pointer address, an address with
+  another stake key, or one with the right stake key but a payment key not
+  among the inputs' are all refused;
+- cNIGHT out = cNIGHT in, in exactly N outputs of equal size (±1 STAR); every
+  other token in the inputs comes back in the change; ADA in = ADA out + fee;
+- no certificates, withdrawals, mint, metadata, scripts, collateral, reference
+  inputs, required signers, votes or datums;
+- the fee is the minimum for the body with its signatures; it fits Cardano's
+  size limits; every output holds its min-ADA;
+- canonical CBOR as [CIP-21](https://cips.cardano.org/cip/CIP-0021) asks, so
+  Ledger and Trezor can sign it.
+
+It writes four files:
+
+| File | For |
+|---|---|
+| `split.cbor.hex` | CIP-30 wallets and custodians that take raw CBOR (the whole transaction, empty witness set) |
+| `split.tx.json` | cardano-cli and cardano-hw-cli (`Unwitnessed Tx ConwayEra` text envelope) |
+| `split.summary.txt` | review before signing: inputs, outputs, fee, expiry, which payment keys sign, the checks, and the **transaction id** a device that shows one must show |
+| `split.summary.json` | the same for scripts; `assemble` needs it |
+
+Only payment keys sign a split; the stake key does not. The transaction is
+valid for `--ttl-hours` (24 by default, for custodians who sign later).
+
+## `assemble`
+
+```bash
+night-sponsor-kit assemble split.cbor.hex <witness>… [--out signed]
+```
+
+Combines the unsigned split with the signatures into `signed.cbor.hex` and
+`signed.tx.json` (`Witnessed Tx ConwayEra`). It takes any mix of CIP-30 witness
+sets, cardano-cli or cardano-hw-cli witness files, and signed transactions. It
+needs no keys and no network, and **does not submit**.
+
+It refuses (exit 2) a transaction whose id is not the one in
+`split.summary.json`, re-runs the split's checks on it, and refuses a witness
+that does not verify against that id (one made for another transaction, or a
+bad signature). It names any payment key whose signature is missing. A valid
+witness for a key the split does not need is left out, with a note, because it
+would make the fee too low.
+
+### Signing paths
+
+Replace the network flag with `--testnet-magic 2` on Preview or
+`--testnet-magic 1` on Preprod.
+
+**CIP-30 wallet** (browser). In the console of a page connected to the wallet
+(through its CIP-30 `enable()`), or in your own page:
+
+```js
+const witnessSet = await api.signTx('<contents of split.cbor.hex>', true);
+// save witnessSet to wallet.witness, then: night-sponsor-kit assemble split.cbor.hex wallet.witness
+await api.submitTx('<contents of signed.cbor.hex>');
+```
+
+**cardano-cli**, with the payment signing key on an offline machine:
+
+```bash
+cardano-cli conway transaction witness --tx-body-file split.tx.json \
+  --signing-key-file payment.skey --mainnet --out-file payment.witness
+night-sponsor-kit assemble split.tx.json payment.witness
+cardano-cli conway transaction submit --tx-file signed.tx.json --mainnet
+```
+
+One witness per payment key in the summary's signer list.
+
+**cardano-hw-cli** (Ledger, Trezor):
+
+```bash
+cardano-hw-cli transaction witness --tx-file split.tx.json \
+  --hw-signing-file payment.hwsfile --mainnet --out-file payment.witness
+night-sponsor-kit assemble split.tx.json payment.witness
+```
+
+Then submit `signed.tx.json` with cardano-cli or any submit API. Check that the
+device's transaction details match `split.summary.txt`.
+
+**Custodian.** Send `split.cbor.hex` and `split.summary.txt`. They return either a
+signed transaction or a witness set; pass it to `assemble`, which checks it
+against the summary before you submit.
+
+After the split is on chain, run `check`. The new UTXOs count about 12 hours
+(2.5 on Preview) after the split's block. Do not register again.
+
 ## Configuration
 
 | Variable | Default | |
@@ -140,13 +247,16 @@ npm run typecheck
 npm run lint
 npm run record      # refresh the plan fixtures from the public endpoints, then review the diff
 npm run record:check  # record check fixtures on Preview (real keys, sanitized)
+npm run record:split  # record split fixtures on Preview (real keys, sanitized)
 ```
 
 Fixtures recorded from other people's keys are sanitized: stake key hashes,
 DUST keys, transaction hashes and addresses are replaced by placeholders,
 consistently, so a credential still matches its addresses. `check` fixtures
 are `recorded` (a real Preview key in that state) or `derived` (a recorded one
-with one stated change, for states no live key showed when recording).
+with one stated change, for states no live key showed when recording). The
+`split` security tests also use keys generated in the test, so `assemble`
+can check real signatures; the kit itself never sees a key.
 
 ## Credits
 

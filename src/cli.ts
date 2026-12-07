@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // night-sponsor-kit: plan, check and split cNIGHT for a DUST sponsor. Never handles keys.
-import { Command } from 'commander';
+import { Command, Option } from 'commander';
 import { realDeps, runPlan } from './commands/plan.js';
 import { readFileUtf8, runCheck } from './commands/check.js';
+import { runSplit } from './commands/split.js';
+import { runAssemble } from './commands/assemble.js';
 import { DEFAULT_ESTIMATOR_BASE } from './estimator/client.js';
 import { KIT_VERSION } from './plan/model.js';
 
@@ -36,6 +38,35 @@ program
   .addHelpText('after', '\nEnvironment: INDEXER_URL, INDEXER_AUTH_HEADER ("project_id: …" for Blockfrost on mainnet and preprod), INDEXER_WS_URL, KOIOS_URL, KOIOS_TOKEN.\nExit codes: 0 READY; 2 a finding or still waiting; 1 could not run.')
   .action(async (address: string, opts: { network?: string; plan?: string; dust?: string; cardanoOnly?: boolean; json?: string }) => {
     process.exitCode = await runCheck(address, opts, { ...realDeps(), readFile: readFileUtf8 });
+  });
+
+program
+  .command('split')
+  .description("Build an UNSIGNED transaction that splits the stake key's cNIGHT into the plan's equal UTXOs. Never asks for keys, never signs, never submits.")
+  .argument('<address>', 'the registered stake address (stake1…) or a base address carrying it (addr1q…)')
+  .requiredOption('--plan <file>', 'the plan.json from `plan`: how many UTXOs to make')
+  .option('--network <network>', 'mainnet, preprod or preview (testnet addresses need it; default: $NETWORK)')
+  .option('--to <address>', 'where the UTXOs go: a base address whose payment key signs one of the inputs and whose stake key is the registered one (default: the address of the largest cNIGHT input)')
+  .option('--ttl-hours <hours>', 'hours the transaction stays valid, for custodians who sign later', '24')
+  .option('--out <prefix>', 'output file prefix: <prefix>.cbor.hex, .tx.json, .summary.txt, .summary.json', 'split')
+  .option('--force', 'replace the output files if they exist')
+  .addOption(new Option('--allow-before-active').hideHelp())
+  .addHelpText('after', '\nEnvironment: INDEXER_URL, INDEXER_AUTH_HEADER ("project_id: …" for Blockfrost on mainnet and preprod), KOIOS_URL, KOIOS_TOKEN.\nExit codes: 0 written; 2 refused (the reason is printed); 1 could not run.')
+  .action(async (address: string, opts: { plan?: string; network?: string; to?: string; ttlHours?: string; out?: string; force?: boolean; allowBeforeActive?: boolean }) => {
+    process.exitCode = await runSplit(address, opts, { ...realDeps(), readFile: readFileUtf8 });
+  });
+
+program
+  .command('assemble')
+  .description('Combine the unsigned split with witnesses (CIP-30 witness sets, cardano-cli or cardano-hw-cli witness files, or a signed transaction) into signed.cbor.hex and signed.tx.json. No keys, no network, no submit.')
+  .argument('<tx>', 'split.cbor.hex or split.tx.json')
+  .argument('<witness...>', 'one or more witness files')
+  .option('--summary <file>', 'the split summary (default: <tx prefix>.summary.json)')
+  .option('--out <prefix>', 'output file prefix', 'signed')
+  .option('--force', 'replace the output files if they exist')
+  .addHelpText('after', '\nExit codes: 0 written; 2 refused (the reason is printed); 1 could not run.')
+  .action((tx: string, witnesses: string[], opts: { summary?: string; out?: string; force?: boolean }) => {
+    process.exitCode = runAssemble(tx, witnesses, opts, { ...realDeps(), readFile: readFileUtf8 });
   });
 
 await program.parseAsync();

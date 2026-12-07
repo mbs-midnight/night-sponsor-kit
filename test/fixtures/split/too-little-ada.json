@@ -1,0 +1,62 @@
+{
+  "name": "too-little-ada",
+  "kind": "recorded",
+  "note": "Registered once and active; one cNIGHT UTXO and too little ADA for ten outputs.",
+  "recordedAt": "2026-12-07T04:14:00.000Z",
+  "facts": {
+    "net": "preview",
+    "now": 1796616840,
+    "stake": "stake_test1upzaw9dtupdv48zkm0rcsj9pu86ut75zp3fusqyjewxyghqs7uvaj",
+    "credential": "45d715abe05aca9c56dbc78848a1e1f5c5fa820c53c80092cb8c445c",
+    "live": [
+      {
+        "tx": "8f1863a48b9738fdb21ed7dfe57681837bfec2ca5ca9763d7fa37478de7c0480",
+        "ix": 0,
+        "time": 1789853953,
+        "dust": "eaba0c8c456a7255f6b8c9fecc49f58f627c77f2d588bdd267398ec1503b1ebd4d"
+      }
+    ],
+    "utxos": [
+      {
+        "tx": "8f1863a48b9738fdb21ed7dfe57681837bfec2ca5ca9763d7fa37478de7c0480",
+        "ix": 1,
+        "address": "addr_test1qr72leanyzhfhk0hh3uuttxjzptk03e6chjqwu6dsu6tmuz96u26hcz6e2w9dk783py2rc04chagyrzneqqf9juvg3wqy2flc0",
+        "lovelace": "5073278n",
+        "assets": [
+          {
+            "policy": "d2dbff622e509dda256fedbd31ef6e9fd98ed49ad91d5c0e07f68af1",
+            "name": "",
+            "quantity": "500000000n"
+          }
+        ],
+        "time": 1789853953,
+        "referenceScript": false
+      }
+    ],
+    "params": {
+      "epoch": 1504,
+      "tipSlot": 129960739,
+      "tipTime": 1796616739,
+      "minFeeA": "44n",
+      "minFeeB": "155381n",
+      "coinsPerUtxoByte": "4310n",
+      "maxTxSize": 16384,
+      "maxValSize": 5000,
+      "keyDeposit": "2000000n",
+      "poolDeposit": "500000000n",
+      "source": "koios:https://preview.koios.rest/api/v1/epoch_params?_epoch_no=1504"
+    },
+    "midnight": {
+      "status": {
+        "registered": true,
+        "dustAddress": "mn_dust_preview1a2aqerz9dfe9ta4ce8lvcj043a38calj6kytm5n88x8vz5pmr6756fztwny",
+        "nightBalance": "500000000n",
+        "generationRate": "4133500000000n",
+        "currentCapacity": "2500000000000000000n",
+        "maxCapacity": "2500000000000000000n",
+        "utxoTxHash": "8f1863a48b9738fdb21ed7dfe57681837bfec2ca5ca9763d7fa37478de7c0480",
+        "utxoOutputIndex": 0
+      }
+    }
+  }
+}
