@@ -9,7 +9,7 @@ The kit reads public data and builds unsigned transactions. **It never asks
 for a seed, mnemonic, signing key or password, never signs, and never
 submits.**
 
-Status: v0.1 in progress. `plan` is here; `check`, `split` and `assemble`
+Status: v0.1 in progress. `plan` and `check` are here; `split` and `assemble`
 follow. The design is in [SPEC.md](SPEC.md).
 
 > **Unverified for cNIGHT:** that each cNIGHT UTXO backs its own DUST coin, and
@@ -74,6 +74,40 @@ from and writes `plan.json`.
 Exit codes: 0 plan written; 2 the estimate cannot be provisioned as asked (a
 `PLAN FINDING`); 1 could not run.
 
+## `check`
+
+```bash
+night-sponsor-kit check stake_test1… --network preview --plan plan.json
+night-sponsor-kit check addr1q… --dust mn_dust1…        # mainnet: needs INDEXER_AUTH_HEADER
+night-sponsor-kit check stake1… --cardano-only          # Cardano side only, no indexer credentials
+```
+
+Read-only. It reads Cardano (Koios) and the Midnight indexer, prints one line
+per fact, and ends with one verdict:
+
+| Verdict | Exit | Meaning |
+|---|---|---|
+| `ADDRESS FINDING` | 2 | the address has no key stake credential, or is for another network |
+| `REGISTRATION FINDING` | 2 | no registration, a removed one, one on another network only, or **two or more** (then: do not register again; follow the duplicates runbook) |
+| `WAIT FINDING` | 2 | Midnight hasn't seen the registration or the new cNIGHT yet; says when to expect it |
+| `ESCALATE FINDING` | 2 | over 24 hours and Midnight still hasn't seen it, or the chains disagree on the DUST address |
+| `DUST ADDRESS FINDING` | 2 | DUST goes to another DUST address than `--dust` |
+| `NIGHT FINDING` | 2 | no cNIGHT, or cNIGHT Midnight will never count (created before the registration or while two were live) |
+| `SPLIT next` | 2 | registered once and active; the cNIGHT isn't in the planned layout yet. Split soon: DUST generated on the current UTXO decays after the split |
+| `RAMPING` | 2 | every UTXO counted and generating; says when READY is expected |
+| `READY` | 0 | every UTXO counted and at its READY level (with `--plan`, chosen by the estimator's `sizedBy`; without, full cap) |
+| `REGISTRATION ok` | 0 | with `--cardano-only`: registered once and holding cNIGHT |
+
+Every waiting state says **do not register again**. The indexer's DUST figures
+are what Midnight has generated, before fees; a wallet's spendable balance is
+only visible to the wallet, and a wallet shows it only on wallet SDK 2.x with
+an indexer on 4.4.101 or later.
+
+Where the indexer serves it without a header (Preview's public indexer), `check`
+reads each DUST generation output through the `dustGenerations` subscription
+and compares them one to one with the cNIGHT UTXOs. Elsewhere it uses the
+indexer's totals and says so; set `INDEXER_WS_URL` to try the subscription.
+
 ## Configuration
 
 | Variable | Default | |
@@ -82,10 +116,21 @@ Exit codes: 0 plan written; 2 the estimate cannot be provisioned as asked (a
 | `ESTIMATOR_URL` | `https://night-fee-estimator.vercel.app` | base for a bare query; any estimator on API version 2 |
 | `KOIOS_URL` | Koios for the network | Cardano reads, keyless |
 | `KOIOS_TOKEN` | none | optional, for Koios' higher rate limit; never printed |
+| `INDEXER_URL` | the network's Midnight indexer | Preview's is public; Mainnet and Preprod are on Blockfrost until 2027-01-31 |
+| `INDEXER_AUTH_HEADER` | none | `Name: value`, e.g. `project_id: <Midnight project id>` for Blockfrost; never printed |
+| `INDEXER_WS_URL` | Preview: the indexer's `/ws` | the subscription endpoint, if it takes no header |
 
-`check` will add `INDEXER_URL` and `INDEXER_AUTH_HEADER` (Mainnet and Preprod
-read the Midnight indexer on Blockfrost until 2027-01-31; Preview's indexer is
-public).
+## Test cNIGHT on Cardano Preview
+
+The **tcNIGHT Token Faucet** (Nethermind), https://midnight-faucet.nethermind.dev/,
+mints test cNIGHT on Cardano Preview or Preprod (policy `d2dbff62…`, empty
+asset name) straight to a Cardano address, up to 1,000 tcNIGHT per request,
+behind a captcha. Give it a **base address** (`addr_test1q…`) of the wallet that
+will register: an enterprise address (`addr_test1v…`) has no stake key, and its
+cNIGHT never counts. Preview ADA comes from the Cardano testnet faucet.
+
+The test policy also carries a `NIGHT`-named asset; Midnight Preview counts only
+the empty-name one, and `check` says so if a key holds the other.
 
 ## Development
 
@@ -93,11 +138,15 @@ public).
 npm test            # offline, on recorded answers in test/fixtures
 npm run typecheck
 npm run lint
-npm run record      # refresh the fixtures from the public endpoints, then review the diff
+npm run record      # refresh the plan fixtures from the public endpoints, then review the diff
+npm run record:check  # record check fixtures on Preview (real keys, sanitized)
 ```
 
-Registrations recorded from the mapping validator are sanitized: their stake
-key hashes and DUST keys are replaced by placeholder bytes of the same length.
+Fixtures recorded from other people's keys are sanitized: stake key hashes,
+DUST keys, transaction hashes and addresses are replaced by placeholders,
+consistently, so a credential still matches its addresses. `check` fixtures
+are `recorded` (a real Preview key in that state) or `derived` (a recorded one
+with one stated change, for states no live key showed when recording).
 
 ## Credits
 

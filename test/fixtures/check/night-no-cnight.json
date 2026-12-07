@@ -1,0 +1,66 @@
+{
+  "name": "night-no-cnight",
+  "kind": "recorded",
+  "note": "Registered once, holds no cNIGHT.",
+  "recordedAt": "2026-12-07T00:29:40.000Z",
+  "expect": {
+    "verdict": "NIGHT FINDING",
+    "code": 2
+  },
+  "facts": {
+    "net": "preview",
+    "now": 1796603380,
+    "stake": "stake_test1uz97nkg748ltqm0mdgrdm433qj9qs03l9ad4wrh5m8sej8c5704yk",
+    "credential": "8be9d91ea9feb06dfb6a06ddd631048a083e3f2f5b570ef4d9e1991f",
+    "live": [
+      {
+        "tx": "2af598bc2b6eae112d15e7da5b0b521a0a8ac7b770281af36b181ae0ac2a67ea",
+        "ix": 0,
+        "time": 1795817366,
+        "dust": "443982f200c5dbcf95175ed8f8d94ddd0a6a00491c8835a06b4a69e72aa8baee12"
+      }
+    ],
+    "others": [],
+    "history": {
+      "events": [
+        {
+          "type": "registered",
+          "ref": "2af598bc2b6eae112d15e7da5b0b521a0a8ac7b770281af36b181ae0ac2a67ea#0",
+          "tx": "2af598bc2b6eae112d15e7da5b0b521a0a8ac7b770281af36b181ae0ac2a67ea",
+          "time": 1795817366,
+          "dust": "443982f200c5dbcf95175ed8f8d94ddd0a6a00491c8835a06b4a69e72aa8baee12"
+        }
+      ],
+      "read": 3
+    },
+    "utxos": [],
+    "midnight": {
+      "status": {
+        "registered": true,
+        "dustAddress": "mn_dust_preview1gsuc9usqchdul9ghtmv03k2dm59x5qzfrjyrtgrtff57w24ghthpy297uhh",
+        "nightBalance": "0n",
+        "generationRate": "0n",
+        "currentCapacity": "0n",
+        "maxCapacity": "0n",
+        "utxoTxHash": "2af598bc2b6eae112d15e7da5b0b521a0a8ac7b770281af36b181ae0ac2a67ea",
+        "utxoOutputIndex": 0
+      },
+      "registrations": [
+        {
+          "dustAddress": "mn_dust_preview1gsuc9usqchdul9ghtmv03k2dm59x5qzfrjyrtgrtff57w24ghthpy297uhh",
+          "valid": true,
+          "nightBalance": "0n",
+          "generationRate": "0n",
+          "maxCapacity": "0n",
+          "currentCapacity": "0n",
+          "utxoTxHash": "2af598bc2b6eae112d15e7da5b0b521a0a8ac7b770281af36b181ae0ac2a67ea",
+          "utxoOutputIndex": 0
+        }
+      ],
+      "perUtxo": {
+        "outputs": [],
+        "atBlock": 430513
+      }
+    }
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "name": "registration-none",
+  "kind": "recorded",
+  "note": "A Preview stake key holding cNIGHT with no registration.",
+  "recordedAt": "2026-12-07T00:29:40.000Z",
+  "expect": {
+    "verdict": "REGISTRATION FINDING",
+    "code": 2
+  },
+  "facts": {
+    "net": "preview",
+    "now": 1796603380,
+    "stake": "stake_test1urfg360qwvwvau65cle486ut92txlcups9jzev3gjhhuxrcc2hmd5",
+    "credential": "d288e9e0731ccef354c7f353eb8b2a966fe38181642cb22895efc30f",
+    "live": [],
+    "others": [],
+    "history": {
+      "events": [
+        {
+          "type": "registered",
+          "ref": "c46297756342a05a24baa5ca5cf24c944dedc38384b906c122790ffd78d5dc2e#0",
+          "tx": "c46297756342a05a24baa5ca5cf24c944dedc38384b906c122790ffd78d5dc2e",
+          "time": 1775437184,
+          "dust": "96165a299cf9d1cdfdbfed4822f5c8114c0c4828f2f770a94110cc459a0b17586d"
+        },
+        {
+          "type": "removed",
+          "ref": "c46297756342a05a24baa5ca5cf24c944dedc38384b906c122790ffd78d5dc2e#0",
+          "tx": "24aeb1c574e8c08a02fe92ba6e4dc2168980d7caa7bf900193238830f35eed35",
+          "time": 1775437276,
+          "dust": "96165a299cf9d1cdfdbfed4822f5c8114c0c4828f2f770a94110cc459a0b17586d"
+        }
+      ],
+      "read": 5
+    },
+    "utxos": [
+      {
+        "ref": "0619eacc9136a850af57ece250db2ccb4c1f2c587a137c1e53a1c14011cbc801#0",
+        "address": "addr_test1qpt4k5kly2mmau5adue8je4w4ax09nz07wvdxe7mrkkrkwkj3r57qucueme4f3ln204ck25kdl3crqty9jez3900cv8suzmem6",
+        "time": 1775437231,
+        "star": "100n",
+        "otherNameStar": "0n"
+      }
+    ],
+    "midnight": {
+      "status": {
+        "registered": false,
+        "dustAddress": null,
+        "nightBalance": "0n",
+        "generationRate": "0n",
+        "currentCapacity": "0n",
+        "maxCapacity": "0n",
+        "utxoTxHash": null,
+        "utxoOutputIndex": null
+      },
+      "registrations": []
+    }
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "name": "registration-duplicates",
+  "kind": "recorded",
+  "note": "A stake key with two or more live registrations on Preview.",
+  "recordedAt": "2026-12-07T00:29:40.000Z",
+  "expect": {
+    "verdict": "REGISTRATION FINDING",
+    "code": 2
+  },
+  "facts": {
+    "net": "preview",
+    "now": 1796603380,
+    "stake": "stake_test1uqu5h30j6jr4c8zyxl9wjl5w0tp7zn7pwtuagqrxtcqj6ycnhymuj",
+    "credential": "394bc5f2d4875c1c4437cae97e8e7ac3e14fc172f9d400665e012d13",
+    "live": [
+      {
+        "tx": "19ef1d635d7c1137f82c08db76fa3ab849da18bef0322d5aa072c4492f8c4195",
+        "ix": 0,
+        "time": 1771117356,
+        "dust": "27a168e584c4a383471da05d332a1a98330420711717435743d22d46c78f698256"
+      },
+      {
+        "tx": "7d094726db0b21e333b9af342ec76ad9b84b43eb1f9d86bf09e7b3fa28cc4cda",
+        "ix": 0,
+        "time": 1771117443,
+        "dust": "53eadcb448d3fbc4d8b597f8301af1cc953c31675ee3807815b4197b98a3b85aee"
+      }
+    ],
+    "others": [],
+    "history": {
+      "events": [
+        {
+          "type": "registered",
+          "ref": "19ef1d635d7c1137f82c08db76fa3ab849da18bef0322d5aa072c4492f8c4195#0",
+          "tx": "19ef1d635d7c1137f82c08db76fa3ab849da18bef0322d5aa072c4492f8c4195",
+          "time": 1771117356,
+          "dust": "27a168e584c4a383471da05d332a1a98330420711717435743d22d46c78f698256"
+        },
+        {
+          "type": "registered",
+          "ref": "7d094726db0b21e333b9af342ec76ad9b84b43eb1f9d86bf09e7b3fa28cc4cda#0",
+          "tx": "7d094726db0b21e333b9af342ec76ad9b84b43eb1f9d86bf09e7b3fa28cc4cda",
+          "time": 1771117443,
+          "dust": "53eadcb448d3fbc4d8b597f8301af1cc953c31675ee3807815b4197b98a3b85aee"
+        }
+      ],
+      "read": 7
+    },
+    "utxos": [
+      {
+        "ref": "0a0864fb16c2b78560fad29e1fcdde6570444fb37e91cf0e41f51ae5eadd30da#0",
+        "address": "addr_test1qp72m469ufjt52rmf3h2kjk9h2s5ffhjun0pcs370vyruleef0zl94y8tswygd72a9lgu7kru98uzuhe6sqxvhsp95fsw2jcwc",
+        "time": 1771117396,
+        "star": "100n",
+        "otherNameStar": "0n"
+      },
+      {
+        "ref": "d8156be070298fd09ca07e0d370595b55053c7e98f61b1e5372961100b883387#0",
+        "address": "addr_test1qp72m469ufjt52rmf3h2kjk9h2s5ffhjun0pcs370vyruleef0zl94y8tswygd72a9lgu7kru98uzuhe6sqxvhsp95fsw2jcwc",
+        "time": 1771117463,
+        "star": "100n",
+        "otherNameStar": "0n"
+      }
+    ],
+    "midnight": {
+      "status": {
+        "registered": false,
+        "dustAddress": null,
+        "nightBalance": "0n",
+        "generationRate": "0n",
+        "currentCapacity": "0n",
+        "maxCapacity": "0n",
+        "utxoTxHash": null,
+        "utxoOutputIndex": null
+      },
+      "registrations": []
+    }
+  }
+}
