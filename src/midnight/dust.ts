@@ -29,9 +29,16 @@ export function secondsTo(targetSpeck: bigint, nowSpeck: bigint, valueStar: bigi
 
 /**
  * The initial nonce Midnight gives the DUST generation backed by the cNIGHT UTXO `txid#index`:
- * blake2b-256("asset_create" ‖ txid ‖ index as u16 big-endian), as midnight-node's cnight-observation
- * pallet builds it (handle_create). The indexer returns it as backingNight, so it pairs each generation
- * output with its Cardano UTXO exactly. Checked against Preview on 2026-12-12 (docs/e2e-preview.md).
+ * blake2b-256("asset_create" ‖ txid ‖ index as u16 big-endian). The indexer returns it as backingNight,
+ * so it pairs each generation output with its Cardano UTXO exactly.
+ *
+ * Source: midnightntwrk/midnight-node, tag node-2.1.101 (the node Preview ran on 2026-12-12):
+ *   pallets/cnight-observation/src/lib.rs, handle_create (line 791) and handle_spend, which hash
+ *     [b"asset_create", utxo_tx_hash, utxo_tx_index.to_be_bytes()] with T::Hashing (BlakeTwo256);
+ *   primitives/cnight-observation/src/lib.rs, line 333: `utxo_tx_index: u16`.
+ * Unchanged on main at a405bb394 (2026-11-30). Checked against the Preview indexer on 2026-12-12 for
+ * two UTXOs (test/check-report.test.ts, docs/e2e-preview.md). If a node release changes it, check falls
+ * back to pairing by amount, and says so, only when backingNight is missing, so re-check this on upgrades.
  */
 export function cnightNonce(ref: string): string {
   const [tx, ixText] = ref.split('#');
