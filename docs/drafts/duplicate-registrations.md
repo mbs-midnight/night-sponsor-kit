@@ -1,8 +1,31 @@
 # Duplicate cNIGHT registrations on Cardano Mainnet
 
-**Measured 2026-12-07 04:03 UTC** (Cardano Mainnet block 14,296,519, epoch 672). Read-only, Koios only, 17 requests.
+**On 2026-12-07, 467 of 3,373 registered stake keys (13.85 %) have two or more live registrations. 309 of them hold cNIGHT, about 29.0 million NIGHT, and that cNIGHT generates no DUST.**
 
-## Result
+## Confirmed impact
+
+On 2026-12-12 we asked the Mainnet Midnight indexer about a random sample of 20 of the duplicated keys that hold cNIGHT. **All 20 show `registered: false` and zero DUST generation.**
+
+| Sample of 20 keys (2026-12-12 16:55 UTC) | Keys |
+|---|---|
+| `dustGenerationStatus` says `registered: false` | 20 |
+| Registered, but generating nothing | 0 |
+| Registered and generating DUST | 0 |
+| Zero generation across all of the key's registrations | 20 |
+| `dustGenerations` lists any registration for the key | 0 |
+| Indexer errors | 0 |
+
+The indexer treats these keys as if they had never registered. That matches the exactly-one rule.
+
+Limits of the sample:
+
+- **20 keys.** That is 20 of the 299 duplicated keys holding cNIGHT that day. It shows that the effect is real, but bounds the rest only loosely: with 0 of 20 generating, the 95 % upper bound on the share of these keys that do generate DUST is about 14 %.
+- **One point in time.** The survey below ran on 2026-12-07 and the sample on 2026-12-12. In that time the population changed slightly: 466 duplicated keys and 299 holding cNIGHT on 2026-12-12, against 467 and 309 on 2026-12-07.
+- **Counts only.** The sample script keeps no keys, addresses, balances or DUST addresses, so this sample cannot be re-checked key by key. Run it again for a new random sample.
+
+## Survey
+
+**Measured 2026-12-07 04:03 UTC** (Cardano Mainnet block 14,296,519, epoch 672). Read-only, Koios only, 17 requests.
 
 | | Count |
 |---|---|
@@ -13,7 +36,7 @@
 | **Of those 467 keys, keys that hold cNIGHT** | **309** |
 | cNIGHT those 309 keys hold | about 29.0 million NIGHT |
 
-Midnight counts a stake key only while it has exactly one live registration (the cNIGHT→DUST duplicate registrations runbook). So the 309 keys that hold cNIGHT generate no DUST from it now, and the other 158 will not generate any when they receive cNIGHT. That is about one registered stake key in eleven.
+Midnight counts a stake key only while it has exactly one live registration (the cNIGHT→DUST duplicate registrations runbook). So the 309 keys that hold cNIGHT generate no DUST from it now (confirmed above for a sample of 20), and the other 158 will not generate any when they receive cNIGHT. That is about one registered stake key in eleven.
 
 **Live registrations per duplicated key**
 
@@ -35,6 +58,8 @@ Most became duplicated in April and May 2026, but it has not stopped: 5 keys in 
 
 ## Method
 
+### Survey
+
 1. Read the mapping validator's whole UTXO set with Koios `address_info` (the validator in midnight-node `res/mainnet/cnight-config.json`). Cross-check the count with `credential_utxos` on the validator's script hash. Both gave 4,444.
 2. Keep each UTXO that carries the auth token (policy = the validator's script hash) and whose inline datum parses as `Constr0[Constr0[bytes28 stake key hash], bytes DUST key]`. All 4,444 did.
 3. Group by stake key hash. A key with two or more such UTXOs has two or more live registrations.
@@ -42,11 +67,26 @@ Most became duplicated in April and May 2026, but it has not stopped: 5 keys in 
 
 Limits:
 
-- It counts live registrations on Cardano only. It does not ask the Midnight indexer what it does with each key. The "no DUST" reading rests on the documented exactly-one rule. On Preview, a key with two live registrations and cNIGHT shows as not registered on the Midnight indexer (one key checked).
+- It counts live registrations on Cardano only. It does not ask the Midnight indexer about each key; the sample below does that for 20 of them.
 - A key that had two registrations and has since removed one is not counted. This is today's state, not history.
 - The month table dates each key by its second live registration. A key may have had others before that were removed.
 
 Reproduce with `npm run survey:duplicates -- mainnet` in [night-sponsor-kit](https://github.com/mbs-midnight/night-sponsor-kit) (`scripts/survey-duplicates.ts`). It prints counts only.
+
+### Indexer sample
+
+1. Find the duplicated keys that hold cNIGHT, as in steps 1 to 4 above, again from Koios (11 requests on 2026-12-12).
+2. Pick 20 of them uniformly at random, without replacement, with Node's `crypto.randomInt`.
+3. For each key, send one query to the Mainnet Midnight indexer (Blockfrost) asking for `dustGenerationStatus` and `dustGenerations` on its stake address (20 requests).
+4. Count the keys whose status says `registered: false`, the keys whose generation rate is zero across the status and every listed registration, and the keys with any registration listed or marked valid.
+
+Reproduce with `npm run sample:duplicate-impact -- mainnet` (`scripts/sample-duplicate-impact.ts`). It needs `INDEXER_AUTH_HEADER="project_id: …"` (a Midnight Mainnet Blockfrost project id) in the environment, and prints counts only. Each run draws a new sample.
+
+On Preview, the same script with 5 keys gave 5 `registered: false` with zero generation.
+
+## If you are affected
+
+If your stake key holds cNIGHT and you are not getting the DUST you expect, check whether it has more than one live registration before doing anything else. Run `night-sponsor-kit check` on the stake address, or the read-only [`check-dust-registration.mjs`](https://github.com/midnightntwrk/servicedesk/tree/main/runbooks/cnight-dust-after-registration-runbook) script in midnightntwrk/servicedesk. Either reports two or more live registrations as a registration finding. If so, do not register again, because each new registration adds another one. Follow the [cNIGHT→DUST duplicate registrations runbook](https://github.com/midnightntwrk/servicedesk/blob/main/runbooks/cnight-dust-duplicate-registration-runbook/cnight-dust-duplicate-registration-runbook.md) to get back to exactly one registration. After that, move your cNIGHT once more, because cNIGHT UTXOs created while the key had two or more registrations do not count.
 
 ## What would help
 

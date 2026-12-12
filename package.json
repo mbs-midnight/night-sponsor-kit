@@ -30,7 +30,8 @@
     "record": "tsx scripts/record-fixtures.ts",
     "record:check": "tsx scripts/record-check-fixtures.ts",
     "record:split": "tsx scripts/record-split-fixtures.ts",
-    "survey:duplicates": "tsx scripts/survey-duplicates.ts"
+    "survey:duplicates": "tsx scripts/survey-duplicates.ts",
+    "sample:duplicate-impact": "tsx scripts/sample-duplicate-impact.ts"
   },
   "dependencies": {
     "@emurgo/cardano-serialization-lib-nodejs": "17.0.0",
