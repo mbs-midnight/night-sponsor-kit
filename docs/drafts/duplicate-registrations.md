@@ -1,6 +1,8 @@
 # Duplicate cNIGHT registrations on Cardano Mainnet
 
-**On 2026-12-07, 467 of 3,373 registered stake keys (13.85 %) have two or more live registrations. 309 of them hold cNIGHT, about 29.0 million NIGHT, and that cNIGHT generates no DUST.**
+**On 2026-12-12, 466 of 3,472 registered stake keys (13.42 %) have two or more live registrations. 299 of them hold cNIGHT, about 28.3 million NIGHT, and that cNIGHT generates no DUST.**
+
+Five days earlier (2026-12-07) the survey found 467 of 3,373 keys (13.85 %), with 309 holding about 29.0 million NIGHT.
 
 ## Confirmed impact
 
@@ -20,48 +22,48 @@ The indexer treats these keys as if they had never registered. That matches the 
 Limits of the sample:
 
 - **20 keys.** That is 20 of the 299 duplicated keys holding cNIGHT that day. It shows that the effect is real, but bounds the rest only loosely: with 0 of 20 generating, the 95 % upper bound on the share of these keys that do generate DUST is about 14 %.
-- **One point in time.** The survey below ran on 2026-12-07 and the sample on 2026-12-12. In that time the population changed slightly: 466 duplicated keys and 299 holding cNIGHT on 2026-12-12, against 467 and 309 on 2026-12-07.
+- **One point in time.** The sample and the survey below both ran on 2026-12-12, four minutes apart, and found the same 466 duplicated keys and 299 holding cNIGHT. A key can be repaired or become duplicated at any time.
 - **Counts only.** The sample script keeps no keys, addresses, balances or DUST addresses, so this sample cannot be re-checked key by key. Run it again for a new random sample.
 
 ## Survey
 
-**Measured 2026-12-07 04:03 UTC** (Cardano Mainnet block 14,296,519, epoch 672). Read-only, Koios only, 17 requests.
+**Measured 2026-12-12 16:59 UTC** (Cardano Mainnet block 14,320,058, epoch 673). Read-only, Koios only, 17 requests.
 
 | | Count |
 |---|---|
-| Live registrations at the mapping validator | 4,444 |
-| Stake keys with a live registration | 3,373 |
-| **Stake keys with 2 or more live registrations** | **467 (13.85 %)** |
-| Live registrations held by those keys | 1,538 (35 % of all) |
-| **Of those 467 keys, keys that hold cNIGHT** | **309** |
-| cNIGHT those 309 keys hold | about 29.0 million NIGHT |
+| Live registrations at the mapping validator | 4,541 |
+| Stake keys with a live registration | 3,472 |
+| **Stake keys with 2 or more live registrations** | **466 (13.42 %)** |
+| Live registrations held by those keys | 1,535 (34 % of all) |
+| **Of those 466 keys, keys that hold cNIGHT** | **299** |
+| cNIGHT those 299 keys hold | about 28.3 million NIGHT |
 
-Midnight counts a stake key only while it has exactly one live registration (the cNIGHT→DUST duplicate registrations runbook). So the 309 keys that hold cNIGHT generate no DUST from it now (confirmed above for a sample of 20), and the other 158 will not generate any when they receive cNIGHT. That is about one registered stake key in eleven.
+Midnight counts a stake key only while it has exactly one live registration (the cNIGHT→DUST duplicate registrations runbook). So the 299 keys that hold cNIGHT generate no DUST from it now (confirmed above for a sample of 20), and the other 167 will not generate any when they receive cNIGHT. That is about one registered stake key in twelve.
 
 **Live registrations per duplicated key**
 
 | Registrations | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Keys | 238 | 96 | 39 | 36 | 28 | 7 | 6 | 8 | 4 | 1 | 2 | 2 |
+| Keys | 238 | 95 | 39 | 36 | 28 | 7 | 6 | 8 | 4 | 1 | 2 | 2 |
 
-**Same wallet or a different one?** For 390 of the 467 keys (84 %), every registration names the same DUST address. Those look like the same registration submitted again, not a switch to another wallet. The other 77 name two or more DUST addresses.
+**Same wallet or a different one?** For 389 of the 466 keys (83 %), every registration names the same DUST address. Those look like the same registration submitted again, not a switch to another wallet. The other 77 name two or more DUST addresses.
 
 **When the keys became duplicated** (the month of each key's second live registration)
 
 | 2026-03 | 2026-04 | 2026-05 | 2026-06 | 2026-07 | 2026-08 | 2026-09 | 2026-10 | 2026-11 |
 |---|---|---|---|---|---|---|---|---|
-| 8 | 327 | 94 | 18 | 3 | 6 | 4 | 2 | 5 |
+| 8 | 326 | 94 | 18 | 3 | 6 | 4 | 2 | 5 |
 
-Most became duplicated in April and May 2026, but it has not stopped: 5 keys in the last 30 days, 8 in the last 90.
+Most became duplicated in April and May 2026, but it has not stopped: 4 keys in the last 30 days, 8 in the last 90, none in the last 7.
 
-**For comparison, Cardano Preview, same method and same day:** 213 of 2,203 registered stake keys (9.67 %) have 2 or more live registrations, and 207 of them hold test cNIGHT. One key has 44. Only 7 of the 213 name the same DUST address every time.
+**For comparison, Cardano Preview, same method and same day:** 213 of 2,205 registered stake keys (9.66 %) have 2 or more live registrations, and 207 of them hold test cNIGHT. One key has 44. Only 7 of the 213 name the same DUST address every time.
 
 ## Method
 
 ### Survey
 
-1. Read the mapping validator's whole UTXO set with Koios `address_info` (the validator in midnight-node `res/mainnet/cnight-config.json`). Cross-check the count with `credential_utxos` on the validator's script hash. Both gave 4,444.
-2. Keep each UTXO that carries the auth token (policy = the validator's script hash) and whose inline datum parses as `Constr0[Constr0[bytes28 stake key hash], bytes DUST key]`. All 4,444 did.
+1. Read the mapping validator's whole UTXO set with Koios `address_info` (the validator in midnight-node `res/mainnet/cnight-config.json`). Cross-check the count with `credential_utxos` on the validator's script hash. Both gave 4,541.
+2. Keep each UTXO that carries the auth token (policy = the validator's script hash) and whose inline datum parses as `Constr0[Constr0[bytes28 stake key hash], bytes DUST key]`. All 4,541 did.
 3. Group by stake key hash. A key with two or more such UTXOs has two or more live registrations.
 4. For those keys, read the tokens at their stake addresses with Koios `account_assets`, filtered to the cNIGHT policy (`0691b2fecca1ac4f53cb6dfb00b7013e561d1f34403b957cbb5af1fa`), counting only the asset name Midnight counts (`NIGHT`). This covers every address with the stake key.
 
@@ -82,7 +84,7 @@ Reproduce with `npm run survey:duplicates -- mainnet` in [night-sponsor-kit](htt
 
 Reproduce with `npm run sample:duplicate-impact -- mainnet` (`scripts/sample-duplicate-impact.ts`). It needs `INDEXER_AUTH_HEADER="project_id: …"` (a Midnight Mainnet Blockfrost project id) in the environment, and prints counts only. Each run draws a new sample.
 
-On Preview, the same script with 5 keys gave 5 `registered: false` with zero generation.
+On Preview on 2026-12-12, the same script with 5 keys gave 5 `registered: false` with zero generation.
 
 ## If you are affected
 
@@ -92,4 +94,5 @@ If your stake key holds cNIGHT and you are not getting the DUST you expect, chec
 
 - **The cNgD DApp** could refuse to build a registration while the stake key already has one live, and say so. Most of these duplicates name the same DUST address, so they look like a second attempt by someone who thought the first had failed.
 - **Holders affected today** need a repair path that leaves exactly one registration, and a note that cNIGHT UTXOs created while the key was duplicated do not count. They have to be moved again after the repair.
+- **Wallets (Lace, 1AM) and the cNgD DApp** can detect a stake key with more than one live registration and warn the holder. That reaches affected holders without anyone needing to identify them.
 - **`night-sponsor-kit check`** already reports this state as `REGISTRATION FINDING` and points to the duplicates runbook.
