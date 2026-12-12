@@ -1,7 +1,8 @@
 // Per-network constants. The mapping validator, cNIGHT policy and asset name
 // come from midnightntwrk/midnight-node res/<network>/cnight-config.json; a test
 // checks them against a recorded copy (test/fixtures/node/). The waits are the
-// cNgD DApp's (IndexerSyncBanner.tsx: 2.5 hours on Preview, 12 elsewhere).
+// cNgD DApp's minimums (IndexerSyncBanner.tsx: 2.5 hours on Preview, 12 elsewhere);
+// where the kit measured one, `waitMeasured` says so (docs/e2e-preview.md).
 
 export type NetworkKey = 'mainnet' | 'preprod' | 'preview';
 export const NETWORK_KEYS: readonly NetworkKey[] = ['mainnet', 'preprod', 'preview'];
@@ -15,8 +16,10 @@ export interface NetworkConfig {
   readonly cnightPolicy: string;
   /** Hex asset name of cNIGHT under the policy. */
   readonly cnightAssetName: string;
-  /** How long Midnight takes to see a Cardano event, in hours. */
+  /** The least time Midnight takes to see a Cardano event, in hours (the cNgD DApp's figure). */
   readonly waitHours: number;
+  /** What this kit measured, for the wording only: e.g. "3.4 h measured on Preview on 2026-12-12". */
+  readonly waitMeasured?: string;
   readonly indexerUrl: string;
   /** True where the default indexer needs INDEXER_AUTH_HEADER (Blockfrost, until 2027-01-31). */
   readonly indexerNeedsAuth: boolean;
@@ -65,6 +68,7 @@ export const NETWORKS: Record<NetworkKey, NetworkConfig> = {
     cnightPolicy: TESTNET_CNIGHT,
     cnightAssetName: '',
     waitHours: 2.5,
+    waitMeasured: '3.4 h measured on Preview on 2026-12-12',
     indexerUrl: 'https://indexer.preview.midnight.network/api/v4/graphql',
     indexerNeedsAuth: false,
     stakeHrp: 'stake_test',
@@ -102,3 +106,8 @@ export const DAPP = {
  * with the datum, so 33 gives the upper bound.
  */
 export const DUST_KEY_BYTES = 33;
+
+/** "at least 2.5 h (3.4 h measured on Preview on 2026-12-12)" on Preview, "at least 12 h" elsewhere: the wait, never as an estimate. */
+export function waitText(net: NetworkConfig): string {
+  return `at least ${net.waitHours} h${net.waitMeasured ? ` (${net.waitMeasured})` : ''}`;
+}

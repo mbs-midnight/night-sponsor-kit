@@ -97,8 +97,9 @@ describe('plan, sized by daily burn', () => {
     expect(at[3]).toBe(12);
     expect(at[4]).toBe(12);
     expect(at[5]).toBe(24);
-    expect(at[6]).toBeCloseTo(24 + p.ready.shareHours.value, 3);
-    expect(at[7]).toBeCloseTo(24 + p.ready.capHours.value, 3);
+    // DUST counts from the split's block (step 4), but READY cannot come before the split is active (step 5).
+    expect(at[6]).toBeCloseTo(12 + Math.max(p.ready.shareHours.value, 12), 3);
+    expect(at[7]).toBeCloseTo(12 + Math.max(p.ready.capHours.value, 12), 3);
   });
 
   it('dates the timeline with 2.5 h waits on Preview', async () => {

@@ -1,0 +1,107 @@
+{
+  "name": "e2e-preview-two-via-dapp",
+  "kind": "recorded",
+  "note": "Preview end-to-end, 2026-12-12: two live registrations made through the cNgD DApp (a change of DUST address, then a fresh registration with the same DUST address). Recorded live by check.",
+  "recordedAt": "2026-12-12T17:49:20.000Z",
+  "expect": {
+    "verdict": "REGISTRATION FINDING",
+    "code": 2
+  },
+  "facts": {
+    "net": "preview",
+    "now": 1797097760,
+    "stake": "stake_test1ur4e53uueapstmgymu0e305pls70s0mawzeajjfmxl6zzwcr0sy24",
+    "credential": "eb9a479ccf4305ed04df1f98be81fc3cf83f7d70b3d9493b37f4213b",
+    "live": [
+      {
+        "tx": "fa842430cfbe429982fba7721c0251498243c1fc98d70b551693048d16de7c57",
+        "ix": 0,
+        "time": 1797097366,
+        "dust": "dcbf996c2bbc28ed1dccbf25e29063ab7dff6d1b8227ac2c32d27356daf52b5010"
+      },
+      {
+        "tx": "0173a72be98f4582e259d49f34377f7406cf41e7dc62fe193d07865e862d3dc7",
+        "ix": 0,
+        "time": 1797097398,
+        "dust": "dcbf996c2bbc28ed1dccbf25e29063ab7dff6d1b8227ac2c32d27356daf52b5010"
+      }
+    ],
+    "others": [],
+    "history": {
+      "events": [
+        {
+          "type": "registered",
+          "ref": "ccbe2c0d493d6096d03029ed23c5fb4f44f269bc777aa04af6d9a0fca69a89fc#0",
+          "tx": "ccbe2c0d493d6096d03029ed23c5fb4f44f269bc777aa04af6d9a0fca69a89fc",
+          "time": 1797097176,
+          "dust": "de6e203c3e187fae95585209137000181b579e19e60e17570c6acad38077f76106"
+        },
+        {
+          "type": "removed",
+          "ref": "ccbe2c0d493d6096d03029ed23c5fb4f44f269bc777aa04af6d9a0fca69a89fc#0",
+          "tx": "fa842430cfbe429982fba7721c0251498243c1fc98d70b551693048d16de7c57",
+          "time": 1797097366,
+          "dust": "de6e203c3e187fae95585209137000181b579e19e60e17570c6acad38077f76106"
+        },
+        {
+          "type": "registered",
+          "ref": "fa842430cfbe429982fba7721c0251498243c1fc98d70b551693048d16de7c57#0",
+          "tx": "fa842430cfbe429982fba7721c0251498243c1fc98d70b551693048d16de7c57",
+          "time": 1797097366,
+          "dust": "dcbf996c2bbc28ed1dccbf25e29063ab7dff6d1b8227ac2c32d27356daf52b5010"
+        },
+        {
+          "type": "registered",
+          "ref": "0173a72be98f4582e259d49f34377f7406cf41e7dc62fe193d07865e862d3dc7#0",
+          "tx": "0173a72be98f4582e259d49f34377f7406cf41e7dc62fe193d07865e862d3dc7",
+          "time": 1797097398,
+          "dust": "dcbf996c2bbc28ed1dccbf25e29063ab7dff6d1b8227ac2c32d27356daf52b5010"
+        }
+      ],
+      "read": 5
+    },
+    "utxos": [
+      {
+        "ref": "0173a72be98f4582e259d49f34377f7406cf41e7dc62fe193d07865e862d3dc7#1",
+        "address": "addr_test1qrcavavqvmvwnnt5lplvnvegd85lggccgnn9sxs3kyenpz8tnfreen6rqhksfhclnzlgrlpulqlh6u9nm9ynkdl5yyassk8ust",
+        "time": 1797097398,
+        "star": "1000000000n",
+        "otherNameStar": "0n"
+      }
+    ],
+    "midnight": {
+      "status": {
+        "registered": false,
+        "dustAddress": null,
+        "nightBalance": "0n",
+        "generationRate": "0n",
+        "currentCapacity": "0n",
+        "maxCapacity": "0n",
+        "utxoTxHash": null,
+        "utxoOutputIndex": null
+      },
+      "registrations": []
+    },
+    "expectDust": "dcbf996c2bbc28ed1dccbf25e29063ab7dff6d1b8227ac2c32d27356daf52b5010",
+    "plan": {
+      "network": "preview",
+      "utxoCount": 10,
+      "sizesStar": [
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n"
+      ],
+      "nightStar": "470380000n",
+      "readyBy": "share",
+      "sizedBy": "daily burn",
+      "shareDust": 13.327000000000002
+    }
+  }
+}

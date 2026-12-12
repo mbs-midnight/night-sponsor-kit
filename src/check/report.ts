@@ -4,8 +4,8 @@
 // midnightntwrk/servicedesk (Apache-2.0); see NOTICE.
 import { dustAddressOf } from '../cardano/address.js';
 import type { CnightUtxo } from '../cardano/registrations.js';
-import { CAP_SPECK_PER_STAR, RATE_SPECK_PER_STAR_PER_S, generatedNow, secondsTo } from '../midnight/dust.js';
-import { NETWORKS } from '../networks.js';
+import { CAP_SPECK_PER_STAR, RATE_SPECK_PER_STAR_PER_S, cnightNonce, generatedNow, secondsTo } from '../midnight/dust.js';
+import { NETWORKS, waitText } from '../networks.js';
 import { SPECK_PER_DUST, fromBaseUnits } from '../units.js';
 import type { CheckFacts } from './facts.js';
 
@@ -28,6 +28,8 @@ export interface CheckReport {
 
 const ESCALATE_HOURS = 24;
 const SHOWN = 10;
+/** Clock slack when pairing a Midnight output's ctime with a Cardano block time, in seconds. */
+const CTIME_SLACK_S = 60;
 export const RUNBOOKS = {
   afterRegistration: 'https://github.com/midnightntwrk/servicedesk/blob/main/runbooks/cnight-dust-after-registration-runbook/cnight-dust-after-registration-runbook.md',
   duplicates: 'https://github.com/midnightntwrk/servicedesk/blob/main/runbooks/cnight-dust-duplicate-registration-runbook/cnight-dust-duplicate-registration-runbook.md',
@@ -130,6 +132,12 @@ export function report(facts: CheckFacts): CheckReport {
   }
   const reg = facts.live[0];
   const regAge = ageH(reg.time);
+  // Midnight counts the registration from when the key last had exactly one, which is later than the
+  // registration itself if a duplicate was removed after it (measured on Preview, docs/e2e-preview.md).
+  const windows = duplicateWindows(facts);
+  const since = Math.max(reg.time, ...windows.map(([, b]) => b).filter(Number.isFinite));
+  const sinceAge = ageH(since);
+  const sinceWhat = since > reg.time ? `the key has had exactly one registration since ${when(since)} (${hours(sinceAge)} ago)` : `registered ${hours(regAge)} ago`;
 
   if (held === 0n) {
     return done('NIGHT FINDING', `registered once, but this stake key holds no cNIGHT${otherName ? ` under the asset name Midnight counts` : ''} on Cardano ${facts.net}, so there is nothing to generate DUST from. Send cNIGHT to an address with this stake key (addr…q…, not an enterprise addr…v… address).`);
@@ -144,9 +152,9 @@ export function report(facts: CheckFacts): CheckReport {
   const pickedUp = m.status.registered && (following || !m.status.utxoTxHash);
   if (!pickedUp) {
     const what = m.status.registered ? `Midnight still follows an older registration, ${m.status.utxoTxHash}#${m.status.utxoOutputIndex}` : 'Midnight has not picked it up yet';
-    if (regAge < WAIT) return done('WAIT FINDING', `registered ${hours(regAge)} ago and ${what}. It takes about ${WAIT} hours, so expect it after ${when(reg.time + WAIT * 3600)}. ${NO_REREGISTER}`);
-    if (regAge < ESCALATE_HOURS) return done('WAIT FINDING', `registered ${hours(regAge)} ago and ${what}, which is later than usual. Check again after ${when(reg.time + ESCALATE_HOURS * 3600)}. ${NO_REREGISTER}`);
-    return done('ESCALATE FINDING', `registered ${hours(regAge)} ago and ${what}. Open a servicedesk issue with this output (${RUNBOOKS.afterRegistration}, Diagnose 1). ${NO_REREGISTER}`);
+    if (sinceAge < WAIT) return done('WAIT FINDING', `${sinceWhat} and ${what}. It takes ${waitText(net)}, so not before ${when(since + WAIT * 3600)}. ${NO_REREGISTER}`);
+    if (sinceAge < ESCALATE_HOURS) return done('WAIT FINDING', `${sinceWhat} and ${what} (it takes ${waitText(net)}). Check again; escalate only after ${when(since + ESCALATE_HOURS * 3600)}. ${NO_REREGISTER}`);
+    return done('ESCALATE FINDING', `${sinceWhat} and ${what}. Open a servicedesk issue with this output (${RUNBOOKS.afterRegistration}, Diagnose 1). ${NO_REREGISTER}`);
   }
   if (reg.dust && m.status.dustAddress && dustBech(reg.dust) !== m.status.dustAddress) {
     return done('ESCALATE FINDING', `the DUST address on Cardano (${dustBech(reg.dust)}) and on Midnight (${m.status.dustAddress}) differ. Open a servicedesk issue with this output. ${NO_REREGISTER}`);
@@ -163,8 +171,12 @@ export function report(facts: CheckFacts): CheckReport {
   let layoutOk: boolean;
   if (plan) {
     const want = [...plan.sizesStar].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
-    layoutOk = sizes.length === want.length && sizes.every((s, i) => (s > want[i] ? s - want[i] : want[i] - s) <= 1n);
-    lines.push(`LAYOUT ${utxos.length} cNIGHT UTXO(s); the plan has ${plan.utxoCount} of ${night(want[want.length - 1])}${want[0] !== want[want.length - 1] ? ` to ${night(want[0])}` : ''}: ${layoutOk ? 'matches' : 'does not match'}`);
+    const asPlanned = sizes.length === want.length && sizes.every((s, i) => (s > want[i] ? s - want[i] : want[i] - s) <= 1n);
+    // `split` spreads any cNIGHT beyond the plan evenly over the plan's N outputs,
+    // so N equal UTXOs (±1 STAR), none smaller than the plan's smallest, are the split's own layout.
+    const spreadSurplus = !asPlanned && sizes.length === want.length && maxSize - minSize <= 1n && minSize >= want[want.length - 1] && held > plan.nightStar;
+    layoutOk = asPlanned || spreadSurplus;
+    lines.push(`LAYOUT ${utxos.length} cNIGHT UTXO(s); the plan has ${plan.utxoCount} of ${night(want[want.length - 1])}${want[0] !== want[want.length - 1] ? ` to ${night(want[0])}` : ''}: ${asPlanned ? 'matches' : spreadSurplus ? `matches, with the ${night(held - plan.nightStar)} beyond the plan spread evenly (${night(minSize)} each), as split does` : 'does not match'}`);
     if (held < plan.nightStar) lines.push(`LAYOUT note: the stake key holds ${night(held)}, less than the plan's ${night(plan.nightStar)}. Add cNIGHT before the split, or the split is refused.`);
   } else {
     layoutOk = utxos.length > 1;
@@ -180,7 +192,6 @@ export function report(facts: CheckFacts): CheckReport {
 
   // ---- Counted on Midnight? -------------------------------------------------
   const beforeReg = utxos.filter((u) => u.time < reg.time);
-  const windows = duplicateWindows(facts);
   const inDup = utxos.filter((u) => windows.some(([a, b]) => u.time >= a && u.time < b));
   const never = [...new Set([...beforeReg, ...inDup])];
   if (never.length) {
@@ -189,25 +200,50 @@ export function report(facts: CheckFacts): CheckReport {
 
   const counted = m.registrations.filter((r) => r.valid && r.dustAddress === m.status.dustAddress);
   const generatingAgg = sum(counted.map((r) => r.nightBalance));
-  const perGen = m.perUtxo?.outputs.filter((o) => o.dtime === null);
-  const generating = perGen ? sum(perGen.map((o) => o.value)) : generatingAgg;
   const all = [...utxos, ...sharedUtxos];
+  // Until Midnight sees a spend, the spent UTXO's output still shows as generating (measured on Preview),
+  // so an output counts only if it pairs with a cNIGHT UTXO held now. By reference: the output's
+  // backingNight is the nonce of its Cardano txid#index (cnightNonce). If the indexer gives no
+  // backingNight, fall back to one-to-one by value, created no earlier than the UTXO, and say so.
+  const perGenAll = m.perUtxo?.outputs.filter((o) => o.dtime === null);
+  let perGen: typeof perGenAll;
+  let pairedBy: 'reference' | 'amount' | undefined;
+  if (perGenAll) {
+    if (perGenAll.every((o) => o.backingNight)) {
+      pairedBy = 'reference';
+      const held = new Set(all.map((u) => cnightNonce(u.ref)));
+      perGen = perGenAll.filter((o) => held.has(o.backingNight!));
+    } else {
+      pairedBy = 'amount';
+      const free = [...all];
+      perGen = perGenAll.filter((o) => {
+        const i = free.findIndex((u) => u.star === o.value && o.ctime >= u.time - CTIME_SLACK_S);
+        if (i < 0) return false;
+        free.splice(i, 1);
+        return true;
+      });
+      lines.push(`MIDNIGHT note: the indexer gave no backingNight, so generating outputs were paired with cNIGHT UTXOs by amount and creation time, not by reference (txid#index).`);
+    }
+  }
+  const stale = perGenAll ? perGenAll.length - perGen!.length : 0;
+  if (stale) lines.push(`MIDNIGHT note: ${stale} generating output(s) (${night(sum(perGenAll!.filter((o) => !perGen!.includes(o)).map((o) => o.value)))}) back no cNIGHT UTXO the key holds now: Midnight has not seen ${stale === 1 ? 'its' : 'their'} spend yet.`);
+  const generating = perGen ? sum(perGen.map((o) => o.value)) : generatingAgg;
   const allTotal = sum(all.map((u) => u.star));
   const allRecent = sum(all.filter(isRecent).map((u) => u.star));
   const allOld = sum(all.filter((u) => u.time < facts.now - ESCALATE_HOURS * 3600).map((u) => u.star));
   const late = allTotal - allRecent;
   const newest = Math.max(...utxos.map((u) => u.time));
   if (generating === 0n && late === 0n) {
-    return done('WAIT FINDING', `the ${utxos.length} cNIGHT UTXO(s) arrived in the last ${WAIT} hours, and Midnight does not count them yet. Expect them after ${when(newest + WAIT * 3600)}. ${NO_REREGISTER}`);
+    return done('WAIT FINDING', `the ${utxos.length} cNIGHT UTXO(s) arrived in the last ${WAIT} hours, and Midnight does not count them yet. Midnight sees them ${waitText(net)} after their block, so not before ${when(newest + WAIT * 3600)}; their DUST counts from that block. ${NO_REREGISTER}`);
   }
   if (generating < allOld) {
     return done('NIGHT FINDING', `Midnight counts ${generating ? `only ${night(generating)}` : 'no NIGHT'} for this DUST address, although ${night(allOld)} has been held for more than ${ESCALATE_HOURS} hours. Midnight never counts a cNIGHT UTXO created in a transaction that changed the registration, so that cNIGHT has to move again (run split again). If that does not explain it, escalate (${RUNBOOKS.afterRegistration}, Root cause 5). ${NO_REREGISTER}`);
   }
   if (generating < late) {
-    return done('WAIT FINDING', `Midnight counts ${generating ? `only ${night(generating)}` : 'none'} of the ${night(late)} held for more than ${WAIT} hours, which is later than usual. Check again after ${when(newest + ESCALATE_HOURS * 3600)}. ${NO_REREGISTER}`);
+    return done('WAIT FINDING', `Midnight counts ${generating ? `only ${night(generating)}` : 'none'} of the ${night(late)} held for more than ${WAIT} hours, which is later than the minimum (${waitText(net)}). Check again; escalate only after ${when(newest + ESCALATE_HOURS * 3600)}. ${NO_REREGISTER}`);
   }
   if (generating < allTotal) {
-    return done('WAIT FINDING', `Midnight counts ${night(generating)} of ${night(allTotal)}; the ${night(allRecent)} received in the last ${WAIT} hours is not counted yet. Expect it after ${when(newest + WAIT * 3600)}. ${NO_REREGISTER}`);
+    return done('WAIT FINDING', `Midnight counts ${night(generating)} of ${night(allTotal)}; the ${night(allRecent)} received in the last ${WAIT} hours is not counted yet. Midnight sees it ${waitText(net)} after its block, so not before ${when(newest + WAIT * 3600)}; its DUST counts from that block. ${NO_REREGISTER}`);
   }
 
   // One DUST coin per cNIGHT UTXO: the subscription shows it directly.
@@ -215,9 +251,10 @@ export function report(facts: CheckFacts): CheckReport {
     const mine = perGen.map((o) => o.value).sort((a, b) => (a < b ? 1 : -1));
     const theirs = all.map((u) => u.star).sort((a, b) => (a < b ? 1 : -1));
     const same = mine.length === theirs.length && mine.every((v, i) => v === theirs[i]);
+    const how = pairedBy === 'reference' ? 'by reference (txid#index)' : 'by amount and creation time';
     lines.push(same
-      ? `MIDNIGHT one generating output per cNIGHT UTXO: ${mine.length} outputs match the ${theirs.length} UTXOs one to one, so each backs its own DUST coin.`
-      : `MIDNIGHT note: ${mine.length} generating output(s) for ${theirs.length} cNIGHT UTXO(s); they do not match one to one.`);
+      ? `MIDNIGHT one generating output per cNIGHT UTXO: ${mine.length} outputs match the ${theirs.length} UTXOs one to one, ${how}, so each backs its own DUST coin.`
+      : `MIDNIGHT note: ${mine.length} generating output(s) for ${theirs.length} cNIGHT UTXO(s); they do not match one to one (paired ${how}).`);
   }
 
   // ---- Rate vs plan ---------------------------------------------------------

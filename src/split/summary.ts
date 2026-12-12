@@ -4,7 +4,7 @@ import { baseKeyParts } from '../cardano/address.js';
 import { toHex } from '../cardano/cbor.js';
 import { INVARIANTS, refOf, type Asset, type CheckedSplit, type StakeUtxo } from '../cardano/invariants.js';
 import type { BuiltSplit } from '../cardano/split-tx.js';
-import { NETWORKS, type NetworkKey } from '../networks.js';
+import { NETWORKS, waitText, type NetworkKey } from '../networks.js';
 import { KIT_VERSION } from '../plan/model.js';
 import { fromBaseUnits, iso } from '../units.js';
 import type { SplitFacts } from './facts.js';
@@ -144,6 +144,6 @@ export function summaryText(s: SplitSummary, files: { prefix: string; cbor: stri
   lines.push('');
   lines.push(...signingPaths(s.network, files.prefix));
   lines.push('');
-  lines.push(`After it is on chain, run \`night-sponsor-kit check ${s.stake}\`. The new UTXOs count about ${net.waitHours === 12 ? '12 hours' : `${net.waitHours} hours`} after the split's block${s.network === 'preview' ? ' (Preview)' : ''}. Do not register again.`);
+  lines.push(`After it is on chain, run \`night-sponsor-kit check ${s.stake}\`. Midnight sees the new UTXOs ${waitText(net)} after the split's block, and counts their DUST from that block. Do not register again.`);
   return lines;
 }

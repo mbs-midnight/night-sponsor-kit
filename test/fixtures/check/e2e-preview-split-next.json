@@ -1,0 +1,136 @@
+{
+  "name": "e2e-preview-split-next",
+  "kind": "recorded",
+  "note": "Preview e2e: active on Midnight 3.4 h after the removal; credit counted from the removal's cNIGHT UTXO; the duplicate-window UTXO generated nothing",
+  "recordedAt": "2026-12-12T21:37:13.000Z",
+  "expect": {
+    "verdict": "SPLIT next",
+    "code": 2
+  },
+  "facts": {
+    "net": "preview",
+    "now": 1797111433,
+    "stake": "stake_test1ur4e53uueapstmgymu0e305pls70s0mawzeajjfmxl6zzwcr0sy24",
+    "credential": "eb9a479ccf4305ed04df1f98be81fc3cf83f7d70b3d9493b37f4213b",
+    "live": [
+      {
+        "tx": "0173a72be98f4582e259d49f34377f7406cf41e7dc62fe193d07865e862d3dc7",
+        "ix": 0,
+        "time": 1797097398,
+        "dust": "dcbf996c2bbc28ed1dccbf25e29063ab7dff6d1b8227ac2c32d27356daf52b5010"
+      }
+    ],
+    "others": [],
+    "history": {
+      "events": [
+        {
+          "type": "registered",
+          "ref": "ccbe2c0d493d6096d03029ed23c5fb4f44f269bc777aa04af6d9a0fca69a89fc#0",
+          "tx": "ccbe2c0d493d6096d03029ed23c5fb4f44f269bc777aa04af6d9a0fca69a89fc",
+          "time": 1797097176,
+          "dust": "de6e203c3e187fae95585209137000181b579e19e60e17570c6acad38077f76106"
+        },
+        {
+          "type": "removed",
+          "ref": "ccbe2c0d493d6096d03029ed23c5fb4f44f269bc777aa04af6d9a0fca69a89fc#0",
+          "tx": "fa842430cfbe429982fba7721c0251498243c1fc98d70b551693048d16de7c57",
+          "time": 1797097366,
+          "dust": "de6e203c3e187fae95585209137000181b579e19e60e17570c6acad38077f76106"
+        },
+        {
+          "type": "registered",
+          "ref": "fa842430cfbe429982fba7721c0251498243c1fc98d70b551693048d16de7c57#0",
+          "tx": "fa842430cfbe429982fba7721c0251498243c1fc98d70b551693048d16de7c57",
+          "time": 1797097366,
+          "dust": "dcbf996c2bbc28ed1dccbf25e29063ab7dff6d1b8227ac2c32d27356daf52b5010"
+        },
+        {
+          "type": "registered",
+          "ref": "0173a72be98f4582e259d49f34377f7406cf41e7dc62fe193d07865e862d3dc7#0",
+          "tx": "0173a72be98f4582e259d49f34377f7406cf41e7dc62fe193d07865e862d3dc7",
+          "time": 1797097398,
+          "dust": "dcbf996c2bbc28ed1dccbf25e29063ab7dff6d1b8227ac2c32d27356daf52b5010"
+        },
+        {
+          "type": "removed",
+          "ref": "fa842430cfbe429982fba7721c0251498243c1fc98d70b551693048d16de7c57#0",
+          "tx": "22dac10b55b2b097be97aecfa538daa9395c6bd9499596f8119c05cf311b2843",
+          "time": 1797098686,
+          "dust": "dcbf996c2bbc28ed1dccbf25e29063ab7dff6d1b8227ac2c32d27356daf52b5010"
+        }
+      ],
+      "read": 6
+    },
+    "utxos": [
+      {
+        "ref": "22dac10b55b2b097be97aecfa538daa9395c6bd9499596f8119c05cf311b2843#0",
+        "address": "addr_test1qrcavavqvmvwnnt5lplvnvegd85lggccgnn9sxs3kyenpz8tnfreen6rqhksfhclnzlgrlpulqlh6u9nm9ynkdl5yyassk8ust",
+        "time": 1797098686,
+        "star": "1000000000n",
+        "otherNameStar": "0n"
+      }
+    ],
+    "midnight": {
+      "status": {
+        "registered": true,
+        "dustAddress": "mn_dust_preview1mjlejmpths5w68wvhuj79yrr4d7l7mgmsgn6ctpj6fe4dkh49dgpqlnkfs0",
+        "nightBalance": "1000000000n",
+        "generationRate": "8267000000000n",
+        "currentCapacity": "105271978000000000n",
+        "maxCapacity": "5000000000000000000n",
+        "utxoTxHash": null,
+        "utxoOutputIndex": null
+      },
+      "registrations": [
+        {
+          "dustAddress": "mn_dust_preview1mjlejmpths5w68wvhuj79yrr4d7l7mgmsgn6ctpj6fe4dkh49dgpqlnkfs0",
+          "valid": true,
+          "nightBalance": "1000000000n",
+          "generationRate": "8267000000000n",
+          "maxCapacity": "5000000000000000000n",
+          "currentCapacity": "105271978000000000n",
+          "utxoTxHash": null,
+          "utxoOutputIndex": null
+        }
+      ],
+      "perUtxo": {
+        "outputs": [
+          {
+            "value": "1000000000n",
+            "initialValue": "0n",
+            "ctime": 1797097366,
+            "dtime": 1797097398
+          },
+          {
+            "value": "1000000000n",
+            "initialValue": "0n",
+            "ctime": 1797098686,
+            "dtime": null
+          }
+        ],
+        "atBlock": 515098
+      }
+    },
+    "expectDust": "dcbf996c2bbc28ed1dccbf25e29063ab7dff6d1b8227ac2c32d27356daf52b5010",
+    "plan": {
+      "network": "preview",
+      "utxoCount": 10,
+      "sizesStar": [
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n"
+      ],
+      "nightStar": "470380000n",
+      "readyBy": "share",
+      "sizedBy": "daily burn",
+      "shareDust": 13.327000000000002
+    }
+  }
+}

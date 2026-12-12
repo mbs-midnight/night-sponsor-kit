@@ -207,9 +207,11 @@ export function buildPlan(est: Estimate, ctx: PlanContext): Plan {
     { step: 2, name: 'Register once in the cNgD DApp', earliest: at(0), addsHours: 0, endsWhen: 'exactly one live registration for the stake key on Cardano' },
     { step: 3, name: 'Registration becomes active on Midnight', earliest: at(wait), addsHours: wait, endsWhen: 'the Midnight indexer reports the stake key registered, following that registration' },
     { step: 4, name: 'Split: sign and submit', earliest: at(wait), addsHours: 0, endsWhen: `${n} equal cNIGHT UTXOs at the stake key, all created after the registration` },
-    { step: 5, name: 'Split becomes active on Midnight', earliest: at(2 * wait), addsHours: wait, endsWhen: 'Midnight counts all the cNIGHT the stake key holds' },
-    { step: 6, name: 'Ramp: each UTXO holds its share of the worst stretch', earliest: at(2 * wait + shareHours), addsHours: shareHours, endsWhen: `every UTXO has generated at least ${+shareDust.toFixed(4)} DUST`, ...(rule.readyBy === 'share' ? { ready: true } : {}) },
-    { step: 7, name: 'Full: each UTXO at its DUST cap', earliest: at(2 * wait + capHours), addsHours: capHours, endsWhen: 'every UTXO at cap (5 DUST per NIGHT)', ...(rule.readyBy === 'cap' ? { ready: true } : {}) },
+    { step: 5, name: 'Split becomes active on Midnight', earliest: at(2 * wait), addsHours: wait, endsWhen: 'Midnight counts all the cNIGHT the stake key holds, with DUST counted from the split\'s block' },
+    // Midnight credits DUST from the split's block, not from when it sees the split (measured on Preview,
+    // docs/e2e-preview.md), so the ramp runs from step 4; it still cannot end before step 5.
+    { step: 6, name: 'Ramp: each UTXO holds its share of the worst stretch', earliest: at(wait + Math.max(shareHours, wait)), addsHours: Math.max(shareHours - wait, 0), endsWhen: `every UTXO has generated at least ${+shareDust.toFixed(4)} DUST, counted from the split's block`, ...(rule.readyBy === 'share' ? { ready: true } : {}) },
+    { step: 7, name: 'Full: each UTXO at its DUST cap', earliest: at(wait + Math.max(capHours, wait)), addsHours: Math.max(capHours - Math.max(shareHours, wait), 0), endsWhen: 'every UTXO at cap (5 DUST per NIGHT), counted from the split\'s block', ...(rule.readyBy === 'cap' ? { ready: true } : {}) },
   ];
 
   warnings.push(

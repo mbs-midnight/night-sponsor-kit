@@ -57,15 +57,15 @@ export function planReport(plan: Plan): string[] {
     `  One split transaction carries up to ${plan.limits.maxOutputsPerSplit.value} cNIGHT outputs of this size.`,
     '',
     'READY',
-    `  Share of the worst stretch   ${+r.shareDustPerUtxo.value.toFixed(4)} DUST per UTXO, ${duration(r.shareHours.value)} after the split is active`,
+    `  Share of the worst stretch   ${+r.shareDustPerUtxo.value.toFixed(4)} DUST per UTXO, ${duration(r.shareHours.value)} after the split's block (and not before the split is active)`,
     from(r.shareDustPerUtxo.source.replace(/^derived:/, '')),
     `  Generation per UTXO          ${+r.dustPerDayPerUtxo.value.toFixed(4)} DUST/day`,
     from(r.dustPerDayPerUtxo.source.replace(/^derived:/, '')),
-    `  Full cap                     ${duration(r.capHours.value)} after the split is active`,
+    `  Full cap                     ${duration(r.capHours.value)} after the split's block`,
     from(r.capHours.source),
     `  READY is ${r.readyBy === 'share' ? 'the share of the worst stretch' : 'full cap'}, because the estimator's binding constraint is "${e.sizedBy}". ${r.why}`,
     '',
-    `TIMELINE (UTC, earliest; the waits are typical, not guaranteed)`,
+    `TIMELINE (UTC, earliest; each wait for Midnight is a minimum, not an estimate)`,
   );
   for (const s of plan.timeline) {
     push(`  ${s.step}. ${s.earliest}  ${s.name}${s.addsHours ? ` (+${duration(s.addsHours)})` : ' (your action)'}${s.ready ? '  <- READY' : ''}`, `        done when ${s.endsWhen}`);

@@ -6,7 +6,7 @@ import { cardanoParams, type CardanoParams, type KoiosClient } from '../cardano/
 import { liveRegistrations, type Registration } from '../cardano/registrations.js';
 import { buildSplit, SplitRefused, starOf, type BuiltSplit } from '../cardano/split-tx.js';
 import { dustState, type DustStatus, type IndexerClient } from '../midnight/indexer.js';
-import { NETWORKS, type NetworkKey } from '../networks.js';
+import { NETWORKS, waitText, type NetworkKey } from '../networks.js';
 import type { PlanSummary } from '../check/facts.js';
 
 export interface SplitFacts {
@@ -101,7 +101,7 @@ export function decideSplit(f: SplitFacts, o: SplitOptions): SplitDecision {
     const s = f.midnight?.status;
     const following = s?.utxoTxHash === reg.tx && s?.utxoOutputIndex === reg.ix;
     if (!s || !s.registered || (s.utxoTxHash && !following)) {
-      return refused(`Midnight has not picked up the registration ${refOf(reg)} yet (made ${hoursAgo(f.now, reg.time)} ago; it takes about ${net.waitHours} h). A UTXO created before Midnight applies the registration may never count. Run \`night-sponsor-kit check\` until it says SPLIT next. ${NO_REREGISTER}`);
+      return refused(`Midnight has not picked up the registration ${refOf(reg)} yet (made ${hoursAgo(f.now, reg.time)} ago; it takes ${waitText(net)}). A UTXO created before Midnight applies the registration may never count. Run \`night-sponsor-kit check\` until it says SPLIT next. ${NO_REREGISTER}`);
     }
   }
 
