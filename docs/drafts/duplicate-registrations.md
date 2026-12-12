@@ -58,6 +58,24 @@ Most became duplicated in April and May 2026, but it has not stopped: 4 keys in 
 
 **For comparison, Cardano Preview, same method and same day:** 213 of 2,205 registered stake keys (9.66 %) have 2 or more live registrations, and 207 of them hold test cNIGHT. One key has 44. Only 7 of the 213 name the same DUST address every time.
 
+## Reproduction on Preview
+
+On 2026-12-12 a throwaway test wallet got a duplicate through the cNgD DApp on Cardano Preview, in the night-sponsor-kit end-to-end test. Four transactions, in order:
+
+| # | Transaction | Time (UTC) | What it did | Live registrations after |
+|---|---|---|---|---|
+| 1 | `e47e01605a62ffe06818f0ec2309147e9563424041882a1f907d4a24f7d65e1c` | 17:39:36 | Registered, naming DUST address A (by mistake). Minted the auth token. | 1 |
+| 2 | `ca6bca135bb1135139123ded3dd5ce954c7dd8e1ba33b3b7ecaf4fdb86d3ba27` | 17:42:46 | Changed the DUST address to B. Spent registration 1 and created its replacement in the same transaction. No mint or burn. | 1 |
+| 3 | `307a89f763a39ea13bb423cc600b2808c5856b68ce6c9c4185239874d5250af8` | 17:43:18 | **A second registration**, naming the same DUST address B, minting a second auth token. Built while registration 2 was live. | **2** |
+| 4 | `844bcf65a16f82cf13da6b0439f92920ad34b8efdb418223951e4be2f181c66d` | 18:04:46 | The DApp's remove button for the duplicate. Spent one registration and burned its token. | 1 |
+
+- **The update worked.** Transaction 2 replaced the registration, so the key had one registration throughout.
+- **The duplicate came 32 seconds later.** Transaction 3 is a separate registration naming the same DUST address, built while a registration was live. The tester can't say which screen submitted it.
+- **The DApp detected the duplicate.** Its dashboard showed "Replicate Registrations Detected (1)" with a remove button (in the DApp since 2026-03-26). One click removed it, leaving one registration naming DUST address B.
+- **`night-sponsor-kit check`** reported the two-registration state as a `REGISTRATION FINDING` while it lasted. That run is kept as a test fixture.
+
+This is likely how many of the Mainnet duplicates arose, but not proven. 83 % of duplicated Mainnet keys name the same DUST address in every registration. A second registration, built shortly after a first that succeeded and naming the same DUST address, would leave exactly that pattern.
+
 ## Method
 
 ### Survey
@@ -92,7 +110,7 @@ If your stake key holds cNIGHT and you are not getting the DUST you expect, chec
 
 ## What would help
 
-- **The cNgD DApp** could refuse to build a registration while the stake key already has one live, and say so. Most of these duplicates name the same DUST address, so they look like a second attempt by someone who thought the first had failed.
+- **The cNgD DApp** already detects duplicates after the fact and offers to remove them. It should also refuse to build a registration while the stake key already has one live, and say so. On Preview it built one 32 seconds after a successful update (see the reproduction above). Most Mainnet duplicates name the same DUST address, which fits a second attempt by someone who thought the first had failed.
 - **Holders affected today** need a repair path that leaves exactly one registration, and a note that cNIGHT UTXOs created while the key was duplicated do not count. They have to be moved again after the repair.
-- **Wallets (Lace, 1AM) and the cNgD DApp** can detect a stake key with more than one live registration and warn the holder. That reaches affected holders without anyone needing to identify them.
+- **Wallets (Lace, 1AM)** can detect a stake key with more than one live registration and warn the holder, as the cNgD DApp's dashboard already does. That reaches affected holders without anyone needing to identify them, including holders who never open the DApp again.
 - **`night-sponsor-kit check`** already reports this state as `REGISTRATION FINDING` and points to the duplicates runbook.
