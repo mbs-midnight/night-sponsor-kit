@@ -19,8 +19,8 @@ All times are UTC.
 | Every UTXO counted | Yes: Midnight counted all 10 split UTXOs, each by reference. |
 | Sizes equal | Yes: 10 × 100 cNIGHT (the plan's 10 UTXOs; the 529.62 cNIGHT above the plan spread evenly). |
 | Generation rate within 1 % of plan | Exact: 0.7142688 DUST per NIGHT per day, Mainnet's figure. |
-| READY within the documented waits | READY at 03:27:23Z, the second the plan and check predicted. |
-| One DUST coin per cNIGHT UTXO (open question 1) | **Settled: yes.** 10 coins (the split's) gave 10 transactions in flight and the 11th build was refused because no coin was free; an earlier run with 11 coins gave 11 and refused the 12th. |
+| READY within the documented waits | READY at 03:27:23Z, the second predicted from the split's block (step 6). |
+| One DUST coin per cNIGHT UTXO (open question 1) | Yes, on Preview, with wallet SDK 2.0.1 (the SDK excludes coins held by built transactions). Not yet measured on Mainnet or with other wallets. |
 
 ## Steps
 
@@ -59,7 +59,10 @@ between **21:27:13Z and 21:37:18Z**:
 Generation was backdated to the cNIGHT UTXO's Cardano block time: the output for
 `844bcf65#0` has ctime 18:04:46. The cNIGHT UTXO created by transaction 3 (the
 duplicate window) has no output at all: the 21 minutes with two registrations generated
-nothing, and nothing was recovered after the removal.
+nothing, and nothing was recovered after the removal. By contrast, the cNIGHT UTXO
+created by transaction 2 (`ca6bca13#1`), which existed for 32 s with one registration
+live, did generate: its output runs from ctime 17:42:46 to dtime 17:43:18, 32 s at
+8,267,000,000,000 SPECK/s, or 0.264544 DUST.
 
 ### 5. split, sign, assemble, submit
 
@@ -86,8 +89,11 @@ nothing, and nothing was recovered after the removal.
 - Every new output's ctime is **22:58:42**, the split's block, and the spent
   `844bcf65#0` output's dtime is the same second: Midnight counts both from the Cardano
   block, however late it sees it.
-- **READY: predicted 03:27:22Z (plan) and 03:27:23Z (check), actual 03:27:23Z ± about
-  12 s.** Each UTXO's DUST grows linearly from 22:58:42 at the measured rate, so it
+- **READY: predicted 03:27:22Z and 03:27:23Z, actual 03:27:23Z ± about 12 s.**
+  03:27:22Z is the split's block plus the plan's share time (13.327 DUST at
+  2.97612 DUST/h per UTXO, 4.478 h), the rule this PR gives plan; 03:27:23Z is check's
+  ETA at every RAMPING check. The `plan.json` made for this run, before that fix, put
+  READY at 07:44:25Z (see "What the run changed in the kit"). Each UTXO's DUST grows linearly from 22:58:42 at the measured rate, so it
   reaches 13.327 DUST at the predicted second; the 10-minute polls bracket it
   (03:25:49 RAMPING, 03:35:56 READY).
 - **Generation rate:** 826,700,000,000 SPECK/s per 100-NIGHT UTXO (2.97612 DUST/h),
@@ -165,6 +171,8 @@ After the run, 0 pending.
 
 #### Before the proof
 
+The two test transactions below also spent the 844bcf65 coin, which kept it holding value past the 03:55Z estimate.
+
 - Smoke test (one DUST-only transaction): `007ed1975faeb89d644db873b1321f9136509f6abc01f85f35385d5b001126d0a2`, 23:33Z.
 - Rehearsal with N = 1 (00:18Z): build 1 took `844bcf65#0`, build 2 was refused with
   the same error and 0 free coins; `00831bcfcf50443eb9fe7b67303fa171c66c1cc4886519ead0bbc43c707ce336c8`
@@ -172,10 +180,6 @@ After the run, 0 pending.
   `FiberFailure`, and `isInsufficientDustForFeeError` (a first registration's error) is
   the wrong test, so the run was scored as a fee failure. The classifier now unwraps
   the error and checks `InsufficientFundsError('dust')`.
-
-These two transactions spent and re-created the 844bcf65 coin after the split but
-before Midnight had seen it, which is why that coin still held value at 04:10Z instead
-of emptying around 03:55Z.
 
 ## What the run changed in the kit
 
@@ -191,8 +195,8 @@ of emptying around 03:55Z.
   Dec 2026)" on Preview, "at least 12 h" on Mainnet and Preprod.
 - **DUST counts from the split's block, never before the split is active**: plan's
   timeline puts READY at the later of the share time and the wait, and check's ETA counts
-  from the UTXO's block. (The plan made for this run predates that fix and put READY at
-  07:44Z.)
+  from the UTXO's block. (The `plan.json` made for this run predates that fix and put READY
+  at 07:44:25Z; the 03:27:22Z prediction in step 6 applies the fixed rule.)
 
 ## Also
 
