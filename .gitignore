@@ -11,3 +11,8 @@ coverage/
 /split.*
 /signed.*
 .DS_Store
+
+# Preview end-to-end raw recordings (unsanitized)
+/e2e/raw/
+/e2e/out/
+/e2e/midnight/node_modules/
