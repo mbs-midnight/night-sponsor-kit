@@ -36,7 +36,7 @@ describe('networkOf', () => {
 
 describe('waitText: the wait for Midnight, per network', () => {
   it('Preview gives the minimum and what the end-to-end measured', () => {
-    expect(waitText(NETWORKS.preview)).toBe('at least 2.5 h (3.4 h measured on Preview on 2026-12-12)');
+    expect(waitText(NETWORKS.preview)).toBe('at least 2.5 h (3.4–3.8 h measured on Preview, Dec 2026)');
   });
   it('mainnet and preprod give only their minimum, never the Preview measurement', () => {
     expect(waitText(NETWORKS.mainnet)).toBe('at least 12 h');

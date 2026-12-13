@@ -18,7 +18,7 @@ export interface NetworkConfig {
   readonly cnightAssetName: string;
   /** The least time Midnight takes to see a Cardano event, in hours (the cNgD DApp's figure). */
   readonly waitHours: number;
-  /** What this kit measured, for the wording only: e.g. "3.4 h measured on Preview on 2026-12-12". */
+  /** What this kit measured, for the wording only: e.g. "3.4–3.8 h measured on Preview, Dec 2026" (3.4 h after a registration, 3.6–3.8 h after a split). */
   readonly waitMeasured?: string;
   readonly indexerUrl: string;
   /** True where the default indexer needs INDEXER_AUTH_HEADER (Blockfrost, until 2027-01-31). */
@@ -68,7 +68,7 @@ export const NETWORKS: Record<NetworkKey, NetworkConfig> = {
     cnightPolicy: TESTNET_CNIGHT,
     cnightAssetName: '',
     waitHours: 2.5,
-    waitMeasured: '3.4 h measured on Preview on 2026-12-12',
+    waitMeasured: '3.4–3.8 h measured on Preview, Dec 2026',
     indexerUrl: 'https://indexer.preview.midnight.network/api/v4/graphql',
     indexerNeedsAuth: false,
     stakeHrp: 'stake_test',
@@ -107,7 +107,7 @@ export const DAPP = {
  */
 export const DUST_KEY_BYTES = 33;
 
-/** "at least 2.5 h (3.4 h measured on Preview on 2026-12-12)" on Preview, "at least 12 h" elsewhere: the wait, never as an estimate. */
+/** "at least 2.5 h (3.4–3.8 h measured on Preview, Dec 2026)" on Preview, "at least 12 h" elsewhere: the wait, never as an estimate. */
 export function waitText(net: NetworkConfig): string {
   return `at least ${net.waitHours} h${net.waitMeasured ? ` (${net.waitMeasured})` : ''}`;
 }

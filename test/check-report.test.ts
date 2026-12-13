@@ -90,7 +90,7 @@ describe('wording', () => {
 
 describe('waits follow the network', () => {
   it('Preview waits 2.5 hours, then later than usual, then escalates at 24 hours', () => {
-    expect(verdictLine(run('wait-fresh').lines)).toMatch(/It takes at least 2\.5 h \(3\.4 h measured on Preview on 2026-12-12\), so not before/);
+    expect(verdictLine(run('wait-fresh').lines)).toMatch(/It takes at least 2\.5 h \(3\.4–3\.8 h measured on Preview, Dec 2026\), so not before/);
     expect(verdictLine(run('wait-later-than-usual').lines)).toMatch(/Check again; escalate only after/);
     expect(verdictLine(run('escalate-not-picked-up').lines)).toMatch(/^ESCALATE FINDING: registered/);
     expect(verdictLine(run('wait-following-older').lines)).toMatch(/still follows an older registration/);
@@ -154,6 +154,17 @@ describe('dust()', () => {
     expect(dust(0n)).toBe('0 DUST');
     expect(dust(1_234_567_890_123_456n)).toBe('1.234567 DUST');
   });
+  it('1 DUST = 10^15 SPECK: the Preview e2e figures print as whole DUST, not thousandths', () => {
+    // A 100-NIGHT UTXO generates 826,700,000,000 SPECK/s (docs/e2e-preview.md).
+    const perUtxo = 826_700_000_000n;
+    expect(dust(perUtxo * 13_578n)).toBe('11.224932 DUST');
+    expect(dust(perUtxo * 16_614n)).toBe('13.734793 DUST');
+    expect(dust(perUtxo * 3600n)).toBe('2.97612 DUST');
+    expect(dust(perUtxo * 10n * 3600n)).toBe('29.7612 DUST');
+    // The indexer's own currentCapacity at the first RAMPING and the READY checks.
+    expect(dust(11_224_932_600_000_000n)).toBe('11.224932 DUST');
+    expect(dust(13_734_793_800_000_000n)).toBe('13.734793 DUST');
+  });
 });
 
 describe('recorded fixtures stay consistent after sanitizing', () => {
@@ -183,6 +194,17 @@ describe('Preview end-to-end (recorded, docs/e2e-preview.md)', () => {
     expect(lines.some((l) => /back no cNIGHT UTXO the key holds now/.test(l))).toBe(true);
     expect(verdictLine(lines)).toMatch(/^WAIT FINDING: the 10 cNIGHT UTXO\(s\) arrived/);
   });
+  it('once Midnight counts the split, it ramps with READY at the predicted second', () => {
+    const lines = run('e2e-preview-split-ramping').lines;
+    expect(verdictLine(lines)).toMatch(/^RAMPING: .*expect READY at 2026-12-13T03:27:23Z/);
+  });
+  it('at READY, prints the DUST in whole DUST (1 DUST = 10^15 SPECK)', () => {
+    const lines = run('e2e-preview-ready').lines;
+    expect(verdictLine(lines)).toMatch(/^READY: registered once, 10 UTXO\(s\) counted/);
+    expect(lines.some((l) => /^MIDNIGHT valid: 1000 NIGHT generating 29\.7612 DUST per hour for .*; 137\.347938 DUST of a 5000 DUST cap generated/.test(l))).toBe(true);
+    expect(lines).toContain('DUST lowest UTXO: 13.74554 DUST of its 500 DUST cap');
+    expect(lines.some((l) => /share of the worst stretch \(13\.327001 DUST per UTXO\): every UTXO holds it/.test(l))).toBe(true);
+  });
 });
 
 describe('wait wording follows the network', () => {
@@ -199,7 +221,7 @@ describe('wait wording follows the network', () => {
   const on = (name: string, net: 'mainnet' | 'preprod' | 'preview') => report({ ...relabel(structuredClone(get(name).facts), NETWORKS[net].dustHrp), net }).lines;
   for (const name of ['wait-fresh', 'wait-split-recent', 'e2e-preview-wait-after-removal', 'e2e-preview-split-not-seen']) {
     it(`${name}: Preview prints its measurement; mainnet and preprod print 12 h and never the Preview text`, () => {
-      expect(verdictLine(on(name, 'preview'))).toMatch(/at least 2\.5 h \(3\.4 h measured on Preview on 2026-12-12\)/);
+      expect(verdictLine(on(name, 'preview'))).toMatch(/at least 2\.5 h \(3\.4–3\.8 h measured on Preview, Dec 2026\)/);
       for (const net of ['mainnet', 'preprod'] as const) {
         const lines = on(name, net);
         expect(verdictLine(lines)).toMatch(/at least 12 h/);
