@@ -1,0 +1,271 @@
+{
+  "name": "e2e-preview-split-ramping",
+  "kind": "recorded",
+  "note": "Preview e2e: Midnight counted the split 3.6-3.8 h after its block; every output's ctime is the split's block",
+  "recordedAt": "2026-12-13T02:45:12.000Z",
+  "expect": {
+    "verdict": "RAMPING",
+    "code": 2
+  },
+  "facts": {
+    "net": "preview",
+    "now": 1797129912,
+    "stake": "stake_test1ur4e53uueapstmgymu0e305pls70s0mawzeajjfmxl6zzwcr0sy24",
+    "credential": "eb9a479ccf4305ed04df1f98be81fc3cf83f7d70b3d9493b37f4213b",
+    "live": [
+      {
+        "tx": "0173a72be98f4582e259d49f34377f7406cf41e7dc62fe193d07865e862d3dc7",
+        "ix": 0,
+        "time": 1797097398,
+        "dust": "dcbf996c2bbc28ed1dccbf25e29063ab7dff6d1b8227ac2c32d27356daf52b5010"
+      }
+    ],
+    "others": [],
+    "history": {
+      "events": [
+        {
+          "type": "registered",
+          "ref": "ccbe2c0d493d6096d03029ed23c5fb4f44f269bc777aa04af6d9a0fca69a89fc#0",
+          "tx": "ccbe2c0d493d6096d03029ed23c5fb4f44f269bc777aa04af6d9a0fca69a89fc",
+          "time": 1797097176,
+          "dust": "de6e203c3e187fae95585209137000181b579e19e60e17570c6acad38077f76106"
+        },
+        {
+          "type": "removed",
+          "ref": "ccbe2c0d493d6096d03029ed23c5fb4f44f269bc777aa04af6d9a0fca69a89fc#0",
+          "tx": "fa842430cfbe429982fba7721c0251498243c1fc98d70b551693048d16de7c57",
+          "time": 1797097366,
+          "dust": "de6e203c3e187fae95585209137000181b579e19e60e17570c6acad38077f76106"
+        },
+        {
+          "type": "registered",
+          "ref": "fa842430cfbe429982fba7721c0251498243c1fc98d70b551693048d16de7c57#0",
+          "tx": "fa842430cfbe429982fba7721c0251498243c1fc98d70b551693048d16de7c57",
+          "time": 1797097366,
+          "dust": "dcbf996c2bbc28ed1dccbf25e29063ab7dff6d1b8227ac2c32d27356daf52b5010"
+        },
+        {
+          "type": "registered",
+          "ref": "0173a72be98f4582e259d49f34377f7406cf41e7dc62fe193d07865e862d3dc7#0",
+          "tx": "0173a72be98f4582e259d49f34377f7406cf41e7dc62fe193d07865e862d3dc7",
+          "time": 1797097398,
+          "dust": "dcbf996c2bbc28ed1dccbf25e29063ab7dff6d1b8227ac2c32d27356daf52b5010"
+        },
+        {
+          "type": "removed",
+          "ref": "fa842430cfbe429982fba7721c0251498243c1fc98d70b551693048d16de7c57#0",
+          "tx": "22dac10b55b2b097be97aecfa538daa9395c6bd9499596f8119c05cf311b2843",
+          "time": 1797098686,
+          "dust": "dcbf996c2bbc28ed1dccbf25e29063ab7dff6d1b8227ac2c32d27356daf52b5010"
+        }
+      ],
+      "read": 7
+    },
+    "utxos": [
+      {
+        "ref": "42b3c8eaaea9aa7d58b78440084dea76a7de03e58240da7e5da4db67c2ef992d#0",
+        "address": "addr_test1qrcavavqvmvwnnt5lplvnvegd85lggccgnn9sxs3kyenpz8tnfreen6rqhksfhclnzlgrlpulqlh6u9nm9ynkdl5yyassk8ust",
+        "time": 1797116322,
+        "star": "100000000n",
+        "otherNameStar": "0n"
+      },
+      {
+        "ref": "42b3c8eaaea9aa7d58b78440084dea76a7de03e58240da7e5da4db67c2ef992d#1",
+        "address": "addr_test1qrcavavqvmvwnnt5lplvnvegd85lggccgnn9sxs3kyenpz8tnfreen6rqhksfhclnzlgrlpulqlh6u9nm9ynkdl5yyassk8ust",
+        "time": 1797116322,
+        "star": "100000000n",
+        "otherNameStar": "0n"
+      },
+      {
+        "ref": "42b3c8eaaea9aa7d58b78440084dea76a7de03e58240da7e5da4db67c2ef992d#2",
+        "address": "addr_test1qrcavavqvmvwnnt5lplvnvegd85lggccgnn9sxs3kyenpz8tnfreen6rqhksfhclnzlgrlpulqlh6u9nm9ynkdl5yyassk8ust",
+        "time": 1797116322,
+        "star": "100000000n",
+        "otherNameStar": "0n"
+      },
+      {
+        "ref": "42b3c8eaaea9aa7d58b78440084dea76a7de03e58240da7e5da4db67c2ef992d#3",
+        "address": "addr_test1qrcavavqvmvwnnt5lplvnvegd85lggccgnn9sxs3kyenpz8tnfreen6rqhksfhclnzlgrlpulqlh6u9nm9ynkdl5yyassk8ust",
+        "time": 1797116322,
+        "star": "100000000n",
+        "otherNameStar": "0n"
+      },
+      {
+        "ref": "42b3c8eaaea9aa7d58b78440084dea76a7de03e58240da7e5da4db67c2ef992d#4",
+        "address": "addr_test1qrcavavqvmvwnnt5lplvnvegd85lggccgnn9sxs3kyenpz8tnfreen6rqhksfhclnzlgrlpulqlh6u9nm9ynkdl5yyassk8ust",
+        "time": 1797116322,
+        "star": "100000000n",
+        "otherNameStar": "0n"
+      },
+      {
+        "ref": "42b3c8eaaea9aa7d58b78440084dea76a7de03e58240da7e5da4db67c2ef992d#5",
+        "address": "addr_test1qrcavavqvmvwnnt5lplvnvegd85lggccgnn9sxs3kyenpz8tnfreen6rqhksfhclnzlgrlpulqlh6u9nm9ynkdl5yyassk8ust",
+        "time": 1797116322,
+        "star": "100000000n",
+        "otherNameStar": "0n"
+      },
+      {
+        "ref": "42b3c8eaaea9aa7d58b78440084dea76a7de03e58240da7e5da4db67c2ef992d#6",
+        "address": "addr_test1qrcavavqvmvwnnt5lplvnvegd85lggccgnn9sxs3kyenpz8tnfreen6rqhksfhclnzlgrlpulqlh6u9nm9ynkdl5yyassk8ust",
+        "time": 1797116322,
+        "star": "100000000n",
+        "otherNameStar": "0n"
+      },
+      {
+        "ref": "42b3c8eaaea9aa7d58b78440084dea76a7de03e58240da7e5da4db67c2ef992d#7",
+        "address": "addr_test1qrcavavqvmvwnnt5lplvnvegd85lggccgnn9sxs3kyenpz8tnfreen6rqhksfhclnzlgrlpulqlh6u9nm9ynkdl5yyassk8ust",
+        "time": 1797116322,
+        "star": "100000000n",
+        "otherNameStar": "0n"
+      },
+      {
+        "ref": "42b3c8eaaea9aa7d58b78440084dea76a7de03e58240da7e5da4db67c2ef992d#8",
+        "address": "addr_test1qrcavavqvmvwnnt5lplvnvegd85lggccgnn9sxs3kyenpz8tnfreen6rqhksfhclnzlgrlpulqlh6u9nm9ynkdl5yyassk8ust",
+        "time": 1797116322,
+        "star": "100000000n",
+        "otherNameStar": "0n"
+      },
+      {
+        "ref": "42b3c8eaaea9aa7d58b78440084dea76a7de03e58240da7e5da4db67c2ef992d#9",
+        "address": "addr_test1qrcavavqvmvwnnt5lplvnvegd85lggccgnn9sxs3kyenpz8tnfreen6rqhksfhclnzlgrlpulqlh6u9nm9ynkdl5yyassk8ust",
+        "time": 1797116322,
+        "star": "100000000n",
+        "otherNameStar": "0n"
+      }
+    ],
+    "midnight": {
+      "status": {
+        "registered": true,
+        "dustAddress": "mn_dust_preview1mjlejmpths5w68wvhuj79yrr4d7l7mgmsgn6ctpj6fe4dkh49dgpqlnkfs0",
+        "nightBalance": "100000000n",
+        "generationRate": "826700000000n",
+        "currentCapacity": "11224932600000000n",
+        "maxCapacity": "500000000000000000n",
+        "utxoTxHash": null,
+        "utxoOutputIndex": null
+      },
+      "registrations": [
+        {
+          "dustAddress": "mn_dust_preview1mjlejmpths5w68wvhuj79yrr4d7l7mgmsgn6ctpj6fe4dkh49dgpqlnkfs0",
+          "valid": true,
+          "nightBalance": "1000000000n",
+          "generationRate": "8267000000000n",
+          "maxCapacity": "5000000000000000000n",
+          "currentCapacity": "112249326000000000n",
+          "utxoTxHash": null,
+          "utxoOutputIndex": null
+        }
+      ],
+      "perUtxo": {
+        "outputs": [
+          {
+            "value": "1000000000n",
+            "initialValue": "0n",
+            "ctime": 1797097366,
+            "dtime": 1797097398,
+            "backingNight": "5a807a3afecb7ae5f08e4c8e90728e1847e3feda80cb7a5c8c4d5bd5c088c96a"
+          },
+          {
+            "value": "1000000000n",
+            "initialValue": "0n",
+            "ctime": 1797098686,
+            "dtime": 1797116322,
+            "backingNight": "bed0c1464415ee699a2dfe491904c1b49c83eb413c563feccb0f658522b98f4e"
+          },
+          {
+            "value": "100000000n",
+            "initialValue": "0n",
+            "ctime": 1797116322,
+            "dtime": null,
+            "backingNight": "a6eef28af869a737415387e2214d64e7ca17870e7755759017d5ef906e2f20ba"
+          },
+          {
+            "value": "100000000n",
+            "initialValue": "0n",
+            "ctime": 1797116322,
+            "dtime": null,
+            "backingNight": "b1933dc3e6fad24a5e0939e0aecd3c03dbe43a938b841c12f57df9d7a710affc"
+          },
+          {
+            "value": "100000000n",
+            "initialValue": "0n",
+            "ctime": 1797116322,
+            "dtime": null,
+            "backingNight": "becf8b24177399eac0f24e43532c638e8d2c5d9adb9427ae647fe87a66ea258d"
+          },
+          {
+            "value": "100000000n",
+            "initialValue": "0n",
+            "ctime": 1797116322,
+            "dtime": null,
+            "backingNight": "a12163578608f2357ab77f8d41d220add413c3bcde5c8cc5df38eaf3e01753e1"
+          },
+          {
+            "value": "100000000n",
+            "initialValue": "0n",
+            "ctime": 1797116322,
+            "dtime": null,
+            "backingNight": "245b6d64a477ee8c0b24164033cd60a629a913569efcfb81318ff25b2d7585b5"
+          },
+          {
+            "value": "100000000n",
+            "initialValue": "0n",
+            "ctime": 1797116322,
+            "dtime": null,
+            "backingNight": "b91963aabdbb72b6389e7d57a877ca5b9fe2e3cbc37b9ba94f77e5dca3b7f6ad"
+          },
+          {
+            "value": "100000000n",
+            "initialValue": "0n",
+            "ctime": 1797116322,
+            "dtime": null,
+            "backingNight": "504e390750c1a949aadd657adca3e193ef74d760caeff3f1ce746ee7de321b78"
+          },
+          {
+            "value": "100000000n",
+            "initialValue": "0n",
+            "ctime": 1797116322,
+            "dtime": null,
+            "backingNight": "154fcd242f92ef788def379829fc4c9237305b62b31c93f9f2ada6973d3246c7"
+          },
+          {
+            "value": "100000000n",
+            "initialValue": "0n",
+            "ctime": 1797116322,
+            "dtime": null,
+            "backingNight": "82e42bfc390e30aac1bfa94684b633da4e50b777aa8ce6317148ba27ff78373d"
+          },
+          {
+            "value": "100000000n",
+            "initialValue": "0n",
+            "ctime": 1797116322,
+            "dtime": null,
+            "backingNight": "97b7723d44150af6273d03a1793619f63b9a60a7feebc1c4c881f5de4d590f07"
+          }
+        ],
+        "atBlock": 518175
+      }
+    },
+    "expectDust": "dcbf996c2bbc28ed1dccbf25e29063ab7dff6d1b8227ac2c32d27356daf52b5010",
+    "plan": {
+      "network": "preview",
+      "utxoCount": 10,
+      "sizesStar": [
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n",
+        "47038000n"
+      ],
+      "nightStar": "470380000n",
+      "readyBy": "share",
+      "sizedBy": "daily burn",
+      "shareDust": 13.327000000000002
+    }
+  }
+}

@@ -38,7 +38,7 @@ source wins and this table is updated.
 | F5 | Midnight sees a Cardano event about 12 hours after it (Mainnet, Preprod), 2.5 hours on Preview. Registrations and new cNIGHT UTXOs both wait. | docs `guides/manage-dust`, `networks-and-environments`; DApp `IndexerSyncBanner.tsx` |
 | F6 | The cNgD DApp locks a constant 1.58608 ADA (1,586,080 lovelace) in the registration UTXO, returned when the registration is removed, and asks for at least 2.5 ADA in total; the rest is the fee. The ledger minimum for that output (33-byte DUST key, 4,310 lovelace/byte) is **1,353,340** lovelace, which is what the leanest live mainnet registrations lock. | docs `guides/manage-dust`; DApp `src/config/transactionConstants.ts`@09b6db9; Koios sample of the mainnet validator, 2026-12-06 (`test/fixtures/koios/mainnet-registrations.json`) |
 | F7 | DUST parameters (Mainnet, Preprod and Preview identical as of 2026-09-30): `nightDustRatio` 5,000,000,000 SPECK per STAR (cap 5 DUST per NIGHT), `generationDecayRate` 8,267 SPECK per STAR per second, so time to cap = 604,815 s (about 7 days). Generation is linear. | docs `guides/manage-dust` (`DustParameters`); estimator `parameters.dust` |
-| F8 | Each registered NIGHT UTXO backs one DUST coin, and a wallet can have one transaction in flight per DUST coin. The wallet spends the smallest coin first, so the UTXOs should be equal. **Measured for Midnight-native NIGHT; not yet measured for cNIGHT.** | estimator `src/model.js` (concurrency comment, SDK 2.0.1 measurement 2026-12-06) |
+| F8 | Each registered NIGHT UTXO backs one DUST coin, and a wallet can have one transaction in flight per DUST coin. The wallet spends the smallest coin first, so the UTXOs should be equal. **Measured for Midnight-native NIGHT, and for cNIGHT on Preview (docs/e2e-preview.md: 10 coins, 10 in flight, the 11th refused).** | estimator `src/model.js` (concurrency comment, SDK 2.0.1 measurement 2026-12-06) |
 | F9 | Spending a generating NIGHT UTXO starts its DUST decaying. The new UTXOs start from zero. | docs `guides/manage-dust` |
 | F10 | The indexer's `dustGenerationStatus` reads only the newest generating UTXO for a DUST address; `dustGenerations` aggregates all of them per registration. Neither lists individual cNIGHT UTXOs. The `dustGenerations(dustAddress, startIndex, endIndex)` subscription does, one item per DUST generation output (`value` STAR, `ctime`, `backingNight`). | `midnight-indexer` `schema-v4.graphql`; after-registration runbook, Root cause 6 |
 | F11 | Mainnet and Preprod Midnight indexers are served by Blockfrost (header `project_id`) until 2027-01-31. Preview's indexer is public. | this brief; servicedesk `check-dust-registration.mjs` `NETWORKS` |
@@ -163,7 +163,8 @@ Both times are always computed and shown; `sizedBy` picks which one is READY.
 
 Worked example (`tx=call_light:300`, 106.54 NIGHT, 10 UTXOs, sized by daily
 burn): share = max(0.2029, 13.95 ÷ 10) = 1.395 DUST; rate = 10.654 × 0.71427 =
-7.61 DUST/day; READY ≈ 4.4 h after the split is active; full cap 7 days.
+7.61 DUST/day; READY ≈ 4.4 h after the split's block (DUST counts from the block,
+and not before the split is active); full cap 7 days.
 
 ### Timeline
 
@@ -184,8 +185,8 @@ Preview). Each step says what ends it, which is what `check` looks for.
 
 - **Split soon after activation.** Registration consolidates the cNIGHT into
   one UTXO; the split spends it, and DUST already generated on it decays.
-- **Unverified for cNIGHT**: that each cNIGHT UTXO backs its own DUST coin.
-  Measured for Midnight-native NIGHT; to be measured in the Preview end-to-end.
+- **One DUST coin per cNIGHT UTXO**: measured on Preview (docs/e2e-preview.md),
+  not on Mainnet.
 - **READY means Midnight is generating.** A wallet shows the DUST only on
   wallet SDK 2.x with an indexer on 4.4.101 or later.
 - **Register exactly once**; if the DApp seems stuck, run `check`.
@@ -473,8 +474,8 @@ Public indexer, no credentials, 2.5 h waits.
 6. `check` through `WAIT`, `RAMPING`, `READY`; record the split's activation
    delay; compare the READY time with the plan.
 7. Midnight wallet: N DUST coins exist, and N transactions can be in flight
-   at once. **This settles "one DUST coin per cNIGHT UTXO"**; the README says
-   "unverified for cNIGHT" until it passes.
+   at once. **This settles "one DUST coin per cNIGHT UTXO"**: passed on
+   2026-12-13 (docs/e2e-preview.md).
 8. Try the per-UTXO `dustGenerations` subscription on the public indexer.
 9. Once, with a second throwaway key: `split --allow-before-active` right
    after the registration lands on Cardano, and record whether every UTXO
@@ -495,7 +496,7 @@ Preprod stays in the network table; Mainnet and Preprod need
 | — | End-to-end network | Preview (public indexer, 2.5 h waits). Preprod stays in the table. |
 | — | `walletCount` | One stake key per plan: N = `utxoCount`; `walletCount` ignored, with the reason printed. Over the per-transaction limit: refuse, multi-transaction split in v0.2. |
 | — | READY | Follows `sizedBy`: daily burn → share of the worst stretch; anything peak-related → full cap. Both times shown. |
-| 1 | One DUST coin per cNIGHT UTXO? | Measure in the Preview end-to-end; README says "unverified for cNIGHT" until then. |
+| 1 | One DUST coin per cNIGHT UTXO? | Yes, measured in the Preview end-to-end on 2026-12-13 (docs/e2e-preview.md). |
 | 2 | Split before activation? | Wait by default. `--allow-before-active` hidden behind a warning; measured once on Preview. |
 | 3 | Per-UTXO view | Aggregate fallback for v0.1; use the subscription where it works, tried on Preview's public indexer. |
 | 4, 5 | | Answered above. |

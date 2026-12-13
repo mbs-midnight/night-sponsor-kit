@@ -207,14 +207,16 @@ export function buildPlan(est: Estimate, ctx: PlanContext): Plan {
     { step: 2, name: 'Register once in the cNgD DApp', earliest: at(0), addsHours: 0, endsWhen: 'exactly one live registration for the stake key on Cardano' },
     { step: 3, name: 'Registration becomes active on Midnight', earliest: at(wait), addsHours: wait, endsWhen: 'the Midnight indexer reports the stake key registered, following that registration' },
     { step: 4, name: 'Split: sign and submit', earliest: at(wait), addsHours: 0, endsWhen: `${n} equal cNIGHT UTXOs at the stake key, all created after the registration` },
-    { step: 5, name: 'Split becomes active on Midnight', earliest: at(2 * wait), addsHours: wait, endsWhen: 'Midnight counts all the cNIGHT the stake key holds' },
-    { step: 6, name: 'Ramp: each UTXO holds its share of the worst stretch', earliest: at(2 * wait + shareHours), addsHours: shareHours, endsWhen: `every UTXO has generated at least ${+shareDust.toFixed(4)} DUST`, ...(rule.readyBy === 'share' ? { ready: true } : {}) },
-    { step: 7, name: 'Full: each UTXO at its DUST cap', earliest: at(2 * wait + capHours), addsHours: capHours, endsWhen: 'every UTXO at cap (5 DUST per NIGHT)', ...(rule.readyBy === 'cap' ? { ready: true } : {}) },
+    { step: 5, name: 'Split becomes active on Midnight', earliest: at(2 * wait), addsHours: wait, endsWhen: 'Midnight counts all the cNIGHT the stake key holds, with DUST counted from the split\'s block' },
+    // Midnight credits DUST from the split's block, not from when it sees the split (measured on Preview,
+    // docs/e2e-preview.md), so the ramp runs from step 4; it still cannot end before step 5.
+    { step: 6, name: 'Ramp: each UTXO holds its share of the worst stretch', earliest: at(wait + Math.max(shareHours, wait)), addsHours: Math.max(shareHours - wait, 0), endsWhen: `every UTXO has generated at least ${+shareDust.toFixed(4)} DUST, counted from the split's block`, ...(rule.readyBy === 'share' ? { ready: true } : {}) },
+    { step: 7, name: 'Full: each UTXO at its DUST cap', earliest: at(wait + Math.max(capHours, wait)), addsHours: Math.max(capHours - Math.max(shareHours, wait), 0), endsWhen: 'every UTXO at cap (5 DUST per NIGHT), counted from the split\'s block', ...(rule.readyBy === 'cap' ? { ready: true } : {}) },
   ];
 
   warnings.push(
     { code: 'splitSoon', message: 'Split soon after the registration becomes active. The DApp moves all your cNIGHT into one UTXO when you register; the split spends it, and any DUST already generated on it starts decaying.' },
-    { code: 'unverifiedPerUtxoCoin', message: 'Unverified for cNIGHT: that each cNIGHT UTXO backs its own DUST coin (and so adds one transaction in flight). Measured for NIGHT held on Midnight; to be measured for cNIGHT in this kit\'s Preview end-to-end test.' },
+    { code: 'perUtxoCoinMeasured', message: 'Each cNIGHT UTXO backs its own DUST coin, and so adds one transaction in flight: measured on Preview on 2026-12-13 (10 coins, 10 transactions in flight, the 11th refused; docs/e2e-preview.md), not on Mainnet.' },
     { code: 'readyMeaning', message: 'READY means Midnight is generating the DUST. A wallet shows it only on wallet SDK 2.x with an indexer on 4.4.101 or later.' },
     { code: 'doNotRegisterTwice', message: 'Register exactly once. A second registration for the same stake key stops DUST generation for both. If the DApp seems stuck, run `night-sponsor-kit check` instead of registering again.' },
   );

@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { CborError, toHex, txFromParts, txParts } from '../cardano/cbor.js';
 import { checkSplit, minFeeSigned, refOf } from '../cardano/invariants.js';
 import { encodeWitnessSet, keyHashOf, readTx, readWitnesses, txIdOf, verifies, type KeyWitness } from '../cardano/witness.js';
-import { NETWORKS, UsageError } from '../networks.js';
+import { NETWORKS, UsageError, waitText } from '../networks.js';
 import { SPLIT_SUMMARY_FORMAT, cliNetwork, summaryUtxos, textEnvelope, type SplitSummary } from '../split/summary.js';
 import type { Deps } from './plan.js';
 
@@ -107,7 +107,7 @@ export function runAssemble(txFile: string, witnessFiles: string[], opts: Assemb
     deps.log(`ASSEMBLED ${txId}: ${byKey.size} of ${required.size} payment-key signature(s), ${signed.length} bytes, valid until ${summary.ttl.time}.`);
     deps.log(`Wrote ${outFiles.cbor} and ${outFiles.envelope}. Nothing was submitted.`);
     deps.log(`Submit with your wallet's submitTx, \`cardano-cli conway transaction submit --tx-file ${out}.tx.json ${cliNetwork(summary.network)}\`, or any submit API.`);
-    deps.log(`Then run \`night-sponsor-kit check ${summary.stake}\`. The new UTXOs count about ${net.waitHours} hours after the split's block. Do not register again.`);
+    deps.log(`Then run \`night-sponsor-kit check ${summary.stake}\`. Midnight sees the new UTXOs ${waitText(net)} after the split's block, and counts their DUST from that block. Do not register again.`);
     return 0;
   } catch (e) {
     if (e instanceof Refused) {

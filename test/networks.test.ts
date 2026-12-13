@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NETWORK_KEYS, NETWORKS, networkOf, UsageError } from '../src/networks.js';
+import { NETWORK_KEYS, NETWORKS, networkOf, UsageError, waitText } from '../src/networks.js';
 import { fixture } from './helpers.js';
 
 interface NodeConfig {
@@ -31,5 +31,15 @@ describe('networkOf', () => {
     expect(NETWORKS.preview.waitHours).toBe(2.5);
     expect(NETWORKS.preprod.waitHours).toBe(12);
     expect(NETWORKS.mainnet.waitHours).toBe(12);
+  });
+});
+
+describe('waitText: the wait for Midnight, per network', () => {
+  it('Preview gives the minimum and what the end-to-end measured', () => {
+    expect(waitText(NETWORKS.preview)).toBe('at least 2.5 h (3.4–3.8 h measured on Preview, Dec 2026)');
+  });
+  it('mainnet and preprod give only their minimum, never the Preview measurement', () => {
+    expect(waitText(NETWORKS.mainnet)).toBe('at least 12 h');
+    expect(waitText(NETWORKS.preprod)).toBe('at least 12 h');
   });
 });

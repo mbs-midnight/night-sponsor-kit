@@ -97,8 +97,9 @@ describe('plan, sized by daily burn', () => {
     expect(at[3]).toBe(12);
     expect(at[4]).toBe(12);
     expect(at[5]).toBe(24);
-    expect(at[6]).toBeCloseTo(24 + p.ready.shareHours.value, 3);
-    expect(at[7]).toBeCloseTo(24 + p.ready.capHours.value, 3);
+    // DUST counts from the split's block (step 4), but READY cannot come before the split is active (step 5).
+    expect(at[6]).toBeCloseTo(12 + Math.max(p.ready.shareHours.value, 12), 3);
+    expect(at[7]).toBeCloseTo(12 + Math.max(p.ready.capHours.value, 12), 3);
   });
 
   it('dates the timeline with 2.5 h waits on Preview', async () => {
@@ -110,10 +111,10 @@ describe('plan, sized by daily burn', () => {
   it('carries the warnings the review asked for', async () => {
     const p = await planFor('daily-burn');
     const codes = p.warnings.map((w) => w.code);
-    expect(codes).toEqual(expect.arrayContaining(['splitSoon', 'unverifiedPerUtxoCoin', 'readyMeaning', 'doNotRegisterTwice']));
+    expect(codes).toEqual(expect.arrayContaining(['splitSoon', 'perUtxoCoinMeasured', 'readyMeaning', 'doNotRegisterTwice']));
     expect(p.warnings.find((w) => w.code === 'splitSoon')?.message).toMatch(/decay/);
     expect(p.warnings.find((w) => w.code === 'readyMeaning')?.message).toMatch(/wallet SDK 2\.x with an indexer on 4\.4\.101/);
-    expect(p.warnings.find((w) => w.code === 'unverifiedPerUtxoCoin')?.message).toMatch(/Unverified for cNIGHT/);
+    expect(p.warnings.find((w) => w.code === 'perUtxoCoinMeasured')?.message).toMatch(/measured on Preview on 2026-12-13.*not on Mainnet/);
   });
 });
 

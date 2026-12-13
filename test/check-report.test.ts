@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { fromJson, type CheckFacts } from '../src/check/facts.js';
 import { duplicateWindows, dust, report, type Verdict } from '../src/check/report.js';
 import { FIXTURES } from './helpers.js';
+import { bech32Decode, bech32Encode } from '../src/cardano/address.js';
+import { NETWORKS } from '../src/networks.js';
+import { cnightNonce } from '../src/midnight/dust.js';
 
 interface Fixture {
   name: string;
@@ -87,8 +90,8 @@ describe('wording', () => {
 
 describe('waits follow the network', () => {
   it('Preview waits 2.5 hours, then later than usual, then escalates at 24 hours', () => {
-    expect(verdictLine(run('wait-fresh').lines)).toMatch(/It takes about 2\.5 hours/);
-    expect(verdictLine(run('wait-later-than-usual').lines)).toMatch(/later than usual/);
+    expect(verdictLine(run('wait-fresh').lines)).toMatch(/It takes at least 2\.5 h \(3\.4–3\.8 h measured on Preview, Dec 2026\), so not before/);
+    expect(verdictLine(run('wait-later-than-usual').lines)).toMatch(/Check again; escalate only after/);
     expect(verdictLine(run('escalate-not-picked-up').lines)).toMatch(/^ESCALATE FINDING: registered/);
     expect(verdictLine(run('wait-following-older').lines)).toMatch(/still follows an older registration/);
   });
@@ -151,6 +154,17 @@ describe('dust()', () => {
     expect(dust(0n)).toBe('0 DUST');
     expect(dust(1_234_567_890_123_456n)).toBe('1.234567 DUST');
   });
+  it('1 DUST = 10^15 SPECK: the Preview e2e figures print as whole DUST, not thousandths', () => {
+    // A 100-NIGHT UTXO generates 826,700,000,000 SPECK/s (docs/e2e-preview.md).
+    const perUtxo = 826_700_000_000n;
+    expect(dust(perUtxo * 13_578n)).toBe('11.224932 DUST');
+    expect(dust(perUtxo * 16_614n)).toBe('13.734793 DUST');
+    expect(dust(perUtxo * 3600n)).toBe('2.97612 DUST');
+    expect(dust(perUtxo * 10n * 3600n)).toBe('29.7612 DUST');
+    // The indexer's own currentCapacity at the first RAMPING and the READY checks.
+    expect(dust(11_224_932_600_000_000n)).toBe('11.224932 DUST');
+    expect(dust(13_734_793_800_000_000n)).toBe('13.734793 DUST');
+  });
 });
 
 describe('recorded fixtures stay consistent after sanitizing', () => {
@@ -163,5 +177,84 @@ describe('recorded fixtures stay consistent after sanitizing', () => {
       const m = f.facts.midnight;
       if (f.facts.live.length === 1 && m?.status.dustAddress) expect(dustAddressOf(net, f.facts.live[0].dust!), f.name).toBe(m.status.dustAddress);
     }
+  });
+});
+
+describe('Preview end-to-end (recorded, docs/e2e-preview.md)', () => {
+  it('after a duplicate is removed, the wait counts from the removal, not the surviving registration', () => {
+    const v = verdictLine(run('e2e-preview-wait-after-removal').lines);
+    expect(v).toMatch(/^WAIT FINDING: the key has had exactly one registration since /);
+  });
+  it('accepts the split\'s own layout: the plan\'s count, surplus spread evenly', () => {
+    const lines = run('e2e-preview-split-not-seen').lines;
+    expect(lines.some((l) => /^LAYOUT .*matches, with the .* beyond the plan spread evenly/.test(l))).toBe(true);
+  });
+  it('does not count a spent UTXO\'s output that Midnight still shows as generating', () => {
+    const lines = run('e2e-preview-split-not-seen').lines;
+    expect(lines.some((l) => /back no cNIGHT UTXO the key holds now/.test(l))).toBe(true);
+    expect(verdictLine(lines)).toMatch(/^WAIT FINDING: the 10 cNIGHT UTXO\(s\) arrived/);
+  });
+  it('once Midnight counts the split, it ramps with READY at the predicted second', () => {
+    const lines = run('e2e-preview-split-ramping').lines;
+    expect(verdictLine(lines)).toMatch(/^RAMPING: .*expect READY at 2026-12-13T03:27:23Z/);
+  });
+  it('at READY, prints the DUST in whole DUST (1 DUST = 10^15 SPECK)', () => {
+    const lines = run('e2e-preview-ready').lines;
+    expect(verdictLine(lines)).toMatch(/^READY: registered once, 10 UTXO\(s\) counted/);
+    expect(lines.some((l) => /^MIDNIGHT valid: 1000 NIGHT generating 29\.7612 DUST per hour for .*; 137\.347938 DUST of a 5000 DUST cap generated/.test(l))).toBe(true);
+    expect(lines).toContain('DUST lowest UTXO: 13.74554 DUST of its 500 DUST cap');
+    expect(lines.some((l) => /share of the worst stretch \(13\.327001 DUST per UTXO\): every UTXO holds it/.test(l))).toBe(true);
+  });
+});
+
+describe('wait wording follows the network', () => {
+  // Re-encode the Midnight side's DUST addresses for the target network, as its indexer would give them.
+  const relabel = <T,>(v: T, hrp: string): T => {
+    const walk = (x: unknown): unknown => {
+      if (typeof x === 'string' && x.startsWith('mn_dust_preview1')) { const d = bech32Decode(x)!; return bech32Encode(hrp, d.bytes, d.encoding); }
+      if (Array.isArray(x)) return x.map(walk);
+      if (x && typeof x === 'object' && typeof x !== 'bigint') return Object.fromEntries(Object.entries(x).map(([k, y]) => [k, walk(y)]));
+      return x;
+    };
+    return walk(v) as T;
+  };
+  const on = (name: string, net: 'mainnet' | 'preprod' | 'preview') => report({ ...relabel(structuredClone(get(name).facts), NETWORKS[net].dustHrp), net }).lines;
+  for (const name of ['wait-fresh', 'wait-split-recent', 'e2e-preview-wait-after-removal', 'e2e-preview-split-not-seen']) {
+    it(`${name}: Preview prints its measurement; mainnet and preprod print 12 h and never the Preview text`, () => {
+      expect(verdictLine(on(name, 'preview'))).toMatch(/at least 2\.5 h \(3\.4–3\.8 h measured on Preview, Dec 2026\)/);
+      for (const net of ['mainnet', 'preprod'] as const) {
+        const lines = on(name, net);
+        expect(verdictLine(lines)).toMatch(/at least 12 h/);
+        expect(lines.join('\n')).not.toMatch(/Preview|2\.5 h/);
+      }
+    });
+  }
+});
+
+describe('generating outputs pair with cNIGHT UTXOs by reference', () => {
+  it('cnightNonce matches the backingNight the Preview indexer gave (2026-12-12)', () => {
+    // The throwaway e2e wallet's own UTXOs (docs/e2e-preview.md); the indexer's backingNight for each.
+    expect(cnightNonce('844bcf65a16f82cf13da6b0439f92920ad34b8efdb418223951e4be2f181c66d#0')).toBe('f3ea4654fffd7f1b929d023b124fb6a6592d1819904982b23e8b520722fd1f76');
+    expect(cnightNonce('ca6bca135bb1135139123ded3dd5ce954c7dd8e1ba33b3b7ecaf4fdb86d3ba27#1')).toBe('059e9c46127d21a74b5522b2dce59c2d1e40a0b85c9da4f7fe84f65fd83d8683');
+  });
+  const withOutputs = (backing: (ref: string) => string | undefined) => {
+    const facts = structuredClone(get('e2e-preview-split-not-seen').facts);
+    facts.midnight!.perUtxo!.outputs = facts.utxos.map((u) => ({ value: u.star, initialValue: 0n, ctime: u.time, dtime: null, ...(backing(u.ref) ? { backingNight: backing(u.ref) } : {}) }));
+    return report(facts).lines;
+  };
+  it('counts outputs whose backingNight is a held UTXO\'s nonce, and says it paired by reference', () => {
+    const lines = withOutputs(cnightNonce);
+    expect(lines.some((l) => /one to one, by reference \(txid#index\)/.test(l))).toBe(true);
+    expect(lines.some((l) => /paired with cNIGHT UTXOs by amount/.test(l))).toBe(false);
+  });
+  it('does not count outputs of the same amount whose backingNight is another UTXO\'s', () => {
+    const lines = withOutputs((ref) => cnightNonce(`${'0'.repeat(64)}#${ref.split('#')[1]}`));
+    expect(verdictLine(lines)).toMatch(/^WAIT FINDING/);
+    expect(lines.some((l) => /10 generating output\(s\) .* back no cNIGHT UTXO the key holds now/.test(l))).toBe(true);
+  });
+  it('falls back to amount and creation time without backingNight, and says so', () => {
+    const lines = withOutputs(() => undefined);
+    expect(lines.some((l) => /^MIDNIGHT note: the indexer gave no backingNight, so generating outputs were paired .* by amount and creation time/.test(l))).toBe(true);
+    expect(lines.some((l) => /one to one, by amount and creation time/.test(l))).toBe(true);
   });
 });

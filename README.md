@@ -9,13 +9,15 @@ The kit reads public data and builds unsigned transactions. **It never asks
 for a seed, mnemonic, signing key or password, never signs, and never
 submits.**
 
-Status: v0.1. `plan`, `check`, `split` and `assemble` are here; the Preview
-end-to-end test is next. The design is in [SPEC.md](SPEC.md).
+Status: v0.1. `plan`, `check`, `split` and `assemble` are here, and the
+Preview end-to-end test has passed ([docs/e2e-preview.md](docs/e2e-preview.md)).
+The design is in [SPEC.md](SPEC.md).
 
-> **Unverified for cNIGHT:** that each cNIGHT UTXO backs its own DUST coin, and
-> so adds one transaction in flight. It is measured for NIGHT held on Midnight;
-> this kit's Preview end-to-end test will measure it for cNIGHT. Until then,
-> treat the concurrency gain of splitting cNIGHT as expected, not proven.
+> **Measured for cNIGHT on Preview:** each cNIGHT UTXO backs its own DUST coin,
+> and so adds one transaction in flight. On 2026-12-13, the split's 10 DUST
+> coins held 10 transactions in flight at once, and an 11th build was refused
+> because no coin was free (an earlier run with 11 coins: 11, then refused). Mainnet runs the same ledger and the same
+> cNIGHT observation, but this has not been measured there.
 
 ## How a sponsor is provisioned
 

@@ -1,0 +1,11 @@
+{
+  "name": "night-sponsor-kit-e2e-midnight",
+  "private": true,
+  "type": "module",
+  "description": "Preview end-to-end only: a throwaway Midnight wallet (Wallet SDK 2.0.x) for the concurrency proof. Not part of the kit, which has no Midnight SDK.",
+  "dependencies": {
+    "@midnightntwrk/wallet-sdk": "2.0.1",
+    "@midnightntwrk/ledger-v9": "1.0.2",
+    "ws": "8.18.3"
+  }
+}

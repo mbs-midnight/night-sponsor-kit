@@ -138,6 +138,8 @@ export interface GenerationOutput {
   ctime: number;
   /** Set once the backing NIGHT is spent; the output then decays. */
   dtime: number | null;
+  /** The backing NIGHT's initial nonce, hex. For cNIGHT the node sets it from the Cardano UTXO (see cnightNonce). */
+  backingNight?: string;
 }
 
 export type PerUtxoResult = { outputs: GenerationOutput[]; atBlock: number; error?: undefined } | { error: string };
@@ -208,7 +210,7 @@ export async function perUtxoGenerations(
           payload: {
             query: `subscription($d: DustAddress!, $b: HexEncoded!, $c: Int!) { dustGenerations(dustAddress: $d, blockHash: $b, dtimeCutoffHeight: $c) {
               __typename
-              ... on DustGenerationsItem { generationMtIndex owner value initialValue ctime }
+              ... on DustGenerationsItem { generationMtIndex owner value initialValue ctime backingNight }
               ... on DustGenerationDtimeUpdateItem { generationMtIndex owner newDtime }
               ... on DustGenerationsProgress { highestIndex } } }`,
             variables: { d: dustAddress, b: tip.hash, c: 0 },
@@ -222,7 +224,7 @@ export async function perUtxoGenerations(
         const g = p.data?.dustGenerations;
         if (!g) return;
         if (g.__typename === 'DustGenerationsItem' && g.owner === ownerPayload) {
-          outputs.set(Number(g.generationMtIndex), { value: big(String(g.value)), initialValue: big(String(g.initialValue)), ctime: Number(g.ctime), dtime: null });
+          outputs.set(Number(g.generationMtIndex), { value: big(String(g.value)), initialValue: big(String(g.initialValue)), ctime: Number(g.ctime), dtime: null, ...(typeof g.backingNight === 'string' ? { backingNight: g.backingNight.toLowerCase() } : {}) });
         } else if (g.__typename === 'DustGenerationDtimeUpdateItem' && g.owner === ownerPayload) {
           dtimes.set(Number(g.generationMtIndex), Number(g.newDtime));
         }
