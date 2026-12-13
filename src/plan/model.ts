@@ -216,7 +216,7 @@ export function buildPlan(est: Estimate, ctx: PlanContext): Plan {
 
   warnings.push(
     { code: 'splitSoon', message: 'Split soon after the registration becomes active. The DApp moves all your cNIGHT into one UTXO when you register; the split spends it, and any DUST already generated on it starts decaying.' },
-    { code: 'unverifiedPerUtxoCoin', message: 'Unverified for cNIGHT: that each cNIGHT UTXO backs its own DUST coin (and so adds one transaction in flight). Measured for NIGHT held on Midnight; to be measured for cNIGHT in this kit\'s Preview end-to-end test.' },
+    { code: 'perUtxoCoinMeasured', message: 'Each cNIGHT UTXO backs its own DUST coin, and so adds one transaction in flight: measured on Preview on 2026-12-13 (11 coins, 11 transactions in flight, the 12th refused; docs/e2e-preview.md), not on Mainnet.' },
     { code: 'readyMeaning', message: 'READY means Midnight is generating the DUST. A wallet shows it only on wallet SDK 2.x with an indexer on 4.4.101 or later.' },
     { code: 'doNotRegisterTwice', message: 'Register exactly once. A second registration for the same stake key stops DUST generation for both. If the DApp seems stuck, run `night-sponsor-kit check` instead of registering again.' },
   );
