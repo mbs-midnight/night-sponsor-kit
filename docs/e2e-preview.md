@@ -20,7 +20,7 @@ All times are UTC.
 | Sizes equal | Yes: 10 × 100 cNIGHT (the plan's 10 UTXOs; the 529.62 cNIGHT above the plan spread evenly). |
 | Generation rate within 1 % of plan | Exact: 0.7142688 DUST per NIGHT per day, Mainnet's figure. |
 | READY within the documented waits | READY at 03:27:23Z, the second the plan and check predicted. |
-| One DUST coin per cNIGHT UTXO (open question 1) | **Settled: yes.** 11 coins gave 11 transactions in flight and the 12th build was refused because no coin was free. The clean 10-coin case is below. |
+| One DUST coin per cNIGHT UTXO (open question 1) | **Settled: yes.** 10 coins (the split's) gave 10 transactions in flight and the 11th build was refused because no coin was free; an earlier run with 11 coins gave 11 and refused the 12th. |
 
 ## Steps
 
@@ -135,9 +135,33 @@ Midnight Preview block 519026 (04:10:12Z):
 `00b9570b…`, `00a1d240…`, `0031795a…`, `000c96de…`, `00913648…`.
 After the run, 0 pending and each split coin re-created with its value less the fee.
 
-#### 10 coins, the clean case
+#### 10 coins, the clean case (2026-12-13 05:23Z): PASS
 
-Run unattended after 05:15Z, once the 844bcf65 coin is empty, with no other transaction from this wallet before it. The result is added here when it finishes.
+Run unattended from 05:15Z with no other transaction from this wallet in between, and
+allowed to start only with exactly 10 coins holding value, all from the split. The
+wallet synced in 470 s. At 05:22:56Z the clean case held at the first look: the 10 split
+coins held 18.90 DUST each, generating 2.97612 DUST/h, and the 844bcf65 coin no longer
+appeared.
+
+| Build | Coin taken |
+|---|---|
+| 1 | `23a43ba3…#3` |
+| 2 | `23a43ba3…#0` |
+| 3 | `23a43ba3…#1` |
+| 4 | `23a43ba3…#4` |
+| 5 | `23a43ba3…#2` |
+| 6 | `23a43ba3…#7` |
+| 7 | `23a43ba3…#8` |
+| 8 | `23a43ba3…#9` |
+| 9 | `23a43ba3…#6` |
+| 10 | `23a43ba3…#5` |
+| 11 | refused: `Insufficient Funds: could not balance dust` (`InsufficientFundsError`, token type dust, inside `FiberFailureImpl`), 0 free coins with value |
+
+Builds took 0.4–0.5 s each. All 10 were submitted together (18.4 s) and all 10 are in
+Midnight Preview block 519755 (05:23:06Z):
+`00f93004…`, `0095168a…`, `00ce3c2e…`, `00498fa5…`, `00e8c8f2…`, `007ef57a…`,
+`004f7bc5…`, `00a6ea6c…`, `00d60da6…`, `00cf78a5…`.
+After the run, 0 pending.
 
 #### Before the proof
 

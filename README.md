@@ -14,9 +14,9 @@ Preview end-to-end test has passed ([docs/e2e-preview.md](docs/e2e-preview.md)).
 The design is in [SPEC.md](SPEC.md).
 
 > **Measured for cNIGHT on Preview:** each cNIGHT UTXO backs its own DUST coin,
-> and so adds one transaction in flight. On 2026-12-13, 11 DUST coins (10 from
-> the split) held 11 transactions in flight at once, and a 12th build was
-> refused because no coin was free. Mainnet runs the same ledger and the same
+> and so adds one transaction in flight. On 2026-12-13, the split's 10 DUST
+> coins held 10 transactions in flight at once, and an 11th build was refused
+> because no coin was free (an earlier run with 11 coins: 11, then refused). Mainnet runs the same ledger and the same
 > cNIGHT observation, but this has not been measured there.
 
 ## How a sponsor is provisioned
