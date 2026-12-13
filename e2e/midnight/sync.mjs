@@ -10,7 +10,6 @@ const w = await openWallet(env.MIDNIGHT_PREVIEW_SEED);
 let st;
 for (;;) {
   st = await w.state();
-  const p = (x) => x?.progress ?? x?.state?.progress;
   const dp = st?.dust?.progress, up = st?.unshielded?.progress, sp = st?.shielded?.progress;
   const line = (n, x) => `${n} connected=${x?.isConnected} applied=${x?.appliedIndex ?? x?.appliedId} highest=${x?.highestRelevantWalletIndex ?? x?.highestTransactionId ?? x?.highestIndex}`;
   console.log(`${((Date.now() - t0) / 1000).toFixed(0)}s  ${line('dust', dp)} | ${line('unshielded', up)} | ${line('shielded', sp)} | synced=${st?.isSynced}`);
