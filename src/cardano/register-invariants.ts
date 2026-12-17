@@ -3,7 +3,7 @@
 // is a bug or an attack, and nothing is written. assemble runs them again,
 // offline, against the inputs the summary recorded. register-design.md §5.
 import * as CSL from '@emurgo/cardano-serialization-lib-nodejs';
-import { baseKeyParts } from './address.js';
+import { baseKeyParts, dustKeyIssue } from './address.js';
 import { canonicalIssues, concat, decodeAll, encodeHead, fromHex, txParts, type TxParts } from './cbor.js';
 import { refOf, type Asset, type StakeUtxo } from './invariants.js';
 import type { CardanoParams, PlutusParams } from './koios.js';
@@ -40,7 +40,7 @@ export interface RegisterContext {
   net: NetworkConfig;
   params: Pick<CardanoParams, 'minFeeA' | 'minFeeB' | 'coinsPerUtxoByte' | 'maxTxSize' | 'maxValSize'> & { plutus: PlutusParams };
   credential: string;
-  /** The 33-byte DUST key, hex. */
+  /** The DUST key, hex (at most 33 bytes; dustKeyIssue). */
   dustKey: string;
   /** The UTXOs the transaction may spend or use as collateral, by "tx#ix", with their chain values. */
   utxos: Map<string, StakeUtxo>;
@@ -107,6 +107,8 @@ export function checkRegister(tx: Uint8Array, ctx: RegisterContext): RegisterRes
   const { net, params } = ctx;
   const plutus = params.plutus;
   const policy = validatorHash(net);
+  const keyIssue = dustKeyIssue(ctx.dustKey);
+  if (keyIssue) return { failures: [keyIssue], checked };
 
   let parts: TxParts;
   try {

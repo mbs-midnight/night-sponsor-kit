@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as CSL from '@emurgo/cardano-serialization-lib-nodejs';
 import { describe, expect, it } from 'vitest';
-import { baseAddressOf, dustAddressOf } from '../src/cardano/address.js';
+import { baseAddressOf, dustAddressOf, dustKeyIssue } from '../src/cardano/address.js';
 import { concat, fromHex, txFromParts, txParts } from '../src/cardano/cbor.js';
 import { refOf, type StakeUtxo } from '../src/cardano/invariants.js';
 import { paramsFrom, ratioOf, type CardanoParams, type PlutusParams, type Tip, type EpochParams } from '../src/cardano/koios.js';
@@ -30,7 +30,14 @@ const dapp = JSON.parse(readFileSync(join(FIXTURES, 'register', 'dapp-witness-se
 /** What Ogmios answered for the DApp's registrations and for the kit's dry build (register-design.md §3). */
 const MEASURED = { mem: 80_108n, steps: 28_929_016n };
 const evaluator = (budget = MEASURED): Evaluator => async () => [{ purpose: 'mint', index: 0, ...budget }];
-const DUST = '44'.repeat(33);
+/** A well-formed 33-byte DUST key: length byte 0x73 (32 key bytes follow), then the key. */
+const DUST = `73${'44'.repeat(32)}`;
+/** Keys from Wallet SDK 2.0.1 (random seeds, offline): 33, 32 and 31 bytes. */
+const SDK_KEYS = {
+  33: '73fdd0b2b2e2921ba46449a24c3326290550da966ed4be1d29efab9e4e738c3a5a',
+  32: '6f3c52489890146f9476382e6dd4d659ae991abe0d6e480309206c51193d3655',
+  31: '6bc28a90d70e41648f8f3f6d3b3594c2a8c0919783b38a3a53036e663b2734',
+} as const;
 
 let n = 0;
 function utxoAt(pay: Key, stake: Key, lovelace: bigint, assets: StakeUtxo['assets'] = []): StakeUtxo {
@@ -119,6 +126,22 @@ describe('build', () => {
   });
 });
 
+describe('DUST keys shorter than 33 bytes (decision 5)', () => {
+  it('dustKeyIssue accepts the SDK keys of 33, 32 and 31 bytes', () => {
+    for (const k of Object.values(SDK_KEYS)) expect(dustKeyIssue(k)).toBeUndefined();
+  });
+  it.each([32, 31] as const)('a %d-byte key builds, passes every invariant, and its datum carries the key as given', async (len) => {
+    const pay = newKey();
+    const stake = newKey();
+    const utxos = [utxoAt(pay, stake, 10_000_000n)];
+    const d = await decideRegister(factsFor(stake, utxos, { dustKey: SDK_KEYS[len] }), { ttlHours: 24 }, evaluator());
+    if (d.kind !== 'built') throw new Error(JSON.stringify(d.kind === 'refused' ? d.reason : d.result.failures));
+    expect(d.built.datumHex).toBe(`d8799fd8799f581c${stake.hash}ff58${len.toString(16)}${SDK_KEYS[len]}ff`);
+    const out = CSL.Transaction.from_bytes(d.built.tx).body().outputs().get(0);
+    expect(BigInt(out.amount().coin().to_str())).toBe(REGISTRATION_LOVELACE);
+  });
+});
+
 describe('refusals', () => {
   it('refuses a stake key that already has a live registration', async () => {
     const stake = newKey();
@@ -180,10 +203,15 @@ describe('the command refuses bad addresses before reading anything', () => {
     expect(await runRegister(stake, { network: 'preprod', dust: dustAddressOf(NETWORKS.mainnet, DUST) }, d)).toBe(1);
     expect(errors.join()).toMatch(/is for mainnet, not preprod/);
   });
-  it.each([32, 34])('a %d-byte DUST key', async (len) => {
+  it.each([
+    ['34 bytes', `77${'44'.repeat(33)}`, /at most 33/],
+    ['33 bytes without a length byte', '44'.repeat(33), /not the length byte/],
+    ['a length byte for 31 key bytes on 32', `6f${'44'.repeat(32)}`, /says 31 key bytes follow, but 32 do/],
+    ['a length byte for 32 key bytes on 31', `73${'44'.repeat(31)}`, /says 32 key bytes follow, but 31 do/],
+  ])('a DUST key of %s', async (_what, payload, msg) => {
     const { errors, d } = deps();
-    expect(await runRegister(stake, { network: 'preprod', dust: dustAddressOf(net, '44'.repeat(len)) }, d)).toBe(1);
-    expect(errors.join()).toMatch(/exactly 33 bytes/);
+    expect(await runRegister(stake, { network: 'preprod', dust: dustAddressOf(net, payload) }, d)).toBe(1);
+    expect(errors.join()).toMatch(msg);
   });
 });
 

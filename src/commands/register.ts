@@ -3,7 +3,7 @@
 // Reads Cardano through Koios, and has the script evaluated by Ogmios through
 // Koios (read-only). register-design.md.
 import { basename, resolve } from 'node:path';
-import { dustPayloadOf, networkForKey, stakeAddressOf, stakeKeyOf } from '../cardano/address.js';
+import { dustKeyIssue, dustPayloadOf, networkForKey, stakeAddressOf, stakeKeyOf } from '../cardano/address.js';
 import { toHex } from '../cardano/cbor.js';
 import { koiosClient } from '../cardano/koios.js';
 import { koiosEvaluator, type Evaluator } from '../cardano/ogmios.js';
@@ -44,7 +44,8 @@ export async function runRegister(address: string, opts: RegisterCliOptions, dep
     if (!opts.dust) throw new UsageError(`--dust <${net.dustHrp}1…> is required: the DUST address the registration names.`);
     const dust = dustPayloadOf(opts.dust.trim(), net);
     if (dust.error !== undefined) throw new UsageError(`${dust.error}.`);
-    if (dust.payload.length !== 66) throw new UsageError(`the --dust address carries a ${dust.payload.length / 2}-byte key; a registration carries exactly 33 bytes. Copy the DUST address from the Midnight wallet again.`);
+    const keyIssue = dustKeyIssue(dust.payload);
+    if (keyIssue) throw new UsageError(`the --dust address: ${keyIssue}. Copy the DUST address from the Midnight wallet again.`);
     const ttlHours = opts.ttlHours === undefined ? 24 : Number(opts.ttlHours);
     if (!Number.isFinite(ttlHours) || ttlHours <= 0 || ttlHours > 720) throw new UsageError(`--ttl-hours must be a number of hours above 0 and at most 720, not "${opts.ttlHours}"`);
 

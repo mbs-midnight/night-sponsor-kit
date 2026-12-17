@@ -1,7 +1,7 @@
 // register: what is read from Cardano (one serializable object, so a recorded
 // copy replays offline), and the decision made from it plus the script
 // evaluator. register-design.md §3–§5.
-import { stakeAddressOf } from '../cardano/address.js';
+import { dustKeyIssue, stakeAddressOf } from '../cardano/address.js';
 import { toHex } from '../cardano/cbor.js';
 import { refOf, type StakeUtxo } from '../cardano/invariants.js';
 import { cardanoParams, type CardanoParams, type KoiosClient, type PlutusParams } from '../cardano/koios.js';
@@ -18,7 +18,7 @@ export interface RegisterFacts {
   now: number;
   stake: string;
   credential: string;
-  /** The 33-byte DUST key the registration names, hex. */
+  /** The DUST key the registration names, hex (at most 33 bytes; dustKeyIssue). */
   dustKey: string;
   live: Registration[];
   /** Registrations made and removed in the key's recent history. */
@@ -86,7 +86,8 @@ export async function decideRegister(f: RegisterFacts, o: RegisterOptions, evalu
     const refs = f.live.map(refOf).join(', ');
     return refused(`this stake key already has ${f.live.length === 1 ? 'a live registration' : `${f.live.length} live registrations`} on Cardano ${f.net} (${refs}). A second one would stop all DUST generation for the key. Run \`night-sponsor-kit check ${f.stake}\` to see its state. Do not register again.`);
   }
-  if (!/^[0-9a-f]{66}$/.test(f.dustKey)) return refused(`the DUST key is ${f.dustKey.length / 2} bytes; registrations carry exactly 33.`);
+  const keyIssue = dustKeyIssue(f.dustKey);
+  if (keyIssue) return refused(`${keyIssue}.`);
   const plutus = f.params.plutus;
   if (!plutus) return refused(`Koios returned no Plutus parameters (prices, collateral, PlutusV3 cost model) for epoch ${f.params.epoch}; a registration cannot be built without them.`);
   const params = f.params as CardanoParams & { plutus: PlutusParams };

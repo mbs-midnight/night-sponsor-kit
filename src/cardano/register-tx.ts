@@ -6,7 +6,7 @@
 // caller evaluates the script (Ogmios) and checks the result with
 // checkRegister before writing anything. docs/drafts/register-design.md §2.
 import * as CSL from '@emurgo/cardano-serialization-lib-nodejs';
-import { baseKeyParts } from './address.js';
+import { baseKeyParts, dustKeyIssue } from './address.js';
 import { concat, txFromParts, txParts } from './cbor.js';
 import { refOf, type Asset, type StakeUtxo } from './invariants.js';
 import type { CardanoParams, PlutusParams } from './koios.js';
@@ -31,7 +31,7 @@ export interface RegisterInput {
   params: CardanoParams & { plutus: PlutusParams };
   /** The stake key hash to register. */
   credential: string;
-  /** The 33-byte DUST key, hex. */
+  /** The DUST key, hex: a well-formed payload of at most 33 bytes (dustKeyIssue). */
   dustKey: string;
   /** Every UTXO at the stake key. */
   utxos: StakeUtxo[];
@@ -106,7 +106,8 @@ export function buildRegister(i: RegisterInput): BuiltRegister {
   const { net, params, credential } = i;
   const plutus = params.plutus;
   if (!Number.isFinite(i.ttlHours) || i.ttlHours <= 0 || i.ttlHours > 720) throw new RegisterRefused(`--ttl-hours must be more than 0 and at most 720, not ${i.ttlHours}`);
-  if (!/^[0-9a-f]{66}$/.test(i.dustKey)) throw new RegisterRefused('the DUST key must be exactly 33 bytes');
+  const keyIssue = dustKeyIssue(i.dustKey);
+  if (keyIssue) throw new RegisterRefused(keyIssue);
 
   const atKey = i.utxos.filter((u) => {
     const p = baseKeyParts(u.address);

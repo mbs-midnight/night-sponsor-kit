@@ -215,9 +215,9 @@ Alternatives considered:
    - wrong network (`mn_dust` for mainnet, `mn_dust_preprod` for preprod, `mn_dust_preview`
      for preview, through `dustPayloadOf`);
    - not bech32m, or a shielded or unshielded Midnight address;
-   - a payload that isn't **exactly 33 bytes** (decision 5). The validator and node accept
-     ≤ 33. **Open, found 2026-12-16 (§10, decision 5):** about 0.8 % of genuine Midnight
-     wallets have a shorter DUST payload, so this rule refuses them.
+   - a payload over 33 bytes, or one whose length byte doesn't match its length
+     (decision 5). About 0.8 % of genuine wallets have 32- or 31-byte payloads; those are
+     accepted.
 5. **`--network` doesn't match the address** (testnets share network id 0; `networkForKey`).
 6. **Not enough ADA:**
    - no ADA-only UTXO for collateral;
@@ -516,10 +516,12 @@ hash, the summary and `assemble`.
 3. **`assemble` re-checks online by default**; `--offline` skips it, with a warning.
 4. **Default TTL 24 h**, as for `split`. The `assemble` re-check covers duplicates; 2 h would
    break custodian approval flows.
-5. **The DUST key must be exactly 33 bytes.** *Reopened 2026-12-16, pending your decision.*
-   The DUST address payload is the ledger's SCALE-compact encoding of the DUST public key:
-   a length byte (`(b >> 2) + 4` bytes follow), then the key little-endian with leading
-   zero bytes trimmed. Short keys are not rare:
+5. **The DUST key: at most 33 bytes, with a length byte that matches the key** (revised
+   2026-12-16; it was "exactly 33 bytes"). The DUST address payload is the ledger's
+   SCALE-compact encoding of the DUST public key: a length byte (low bits `11`;
+   `(b >> 2) + 4` key bytes follow), then the key little-endian with leading zero bytes
+   trimmed. `register` refuses any other payload (`dustKeyIssue`), and the invariants check
+   it again. Why the change:
    - 4,000 random wallets (Wallet SDK 2.0.1, offline): 3,969 had 33 bytes, 30 had 32,
      and 1 had 31.
    - Mainnet, live: 4,576 have 33 bytes and 37 have well-formed 32-byte keys; another 12
@@ -527,8 +529,9 @@ hash, the summary and `assemble`.
      58 have 33 bytes and 2 have 32 bytes without a valid prefix.
    - The node takes any length up to 33 (`DustPublicKeyBytes(BoundedVec<u8, ConstU32<33>>)`,
      `primitives/cnight-observation/src/lib.rs` line 87) and hands the bytes to the ledger.
-   - Proposed rule: accept a payload of at most 33 bytes whose first byte is a
-     well-formed length prefix that matches its length, and refuse the rest.
+   - Key B's preprod run uses a 32-byte DUST address, so it covers short keys end to end.
+     Before the first real build, 5 of the mainnet 32-byte registrations are checked on the
+     indexer (`e2e/short-keys-select.ts`, `e2e/short-keys-check.ts`).
 6. **Lock exactly 1,586,080 lovelace**, as the DApp does (§1a). `register` refuses if the
    ledger minimum for the output ever exceeds it, rather than silently locking more.
 7. **Order of work:** `register`; then `deregister --keep` (the one-transaction fix for a

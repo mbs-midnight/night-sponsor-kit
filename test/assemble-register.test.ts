@@ -24,7 +24,7 @@ const net = NETWORKS.preprod;
 const rec = JSON.parse(readFileSync(join(FIXTURES, 'register', 'preprod-epoch-params.json'), 'utf8')) as { tip: Tip; epochParams: EpochParams };
 const PARAMS = paramsFrom(rec.tip, rec.epochParams, 'recorded') as CardanoParams & { plutus: PlutusParams };
 const NOW = new Date(rec.tip.block_time * 1000);
-const DUST = '44'.repeat(33);
+const DUST = `73${'44'.repeat(32)}`;
 
 const pay = newKey();
 const stake = newKey();
@@ -204,7 +204,7 @@ describe('assemble a registration', () => {
 
   it("re-runs register's invariants against the summary: an edited summary fails them", async () => {
     // Another DUST key in the summary: the datum no longer matches.
-    const r1 = await run({ 'w.hex': cip30(vkey(pay), vkey(stake)) }, 'register.cbor.hex', ['w.hex'], { summary: { ...summary, dustKey: '55'.repeat(33) } });
+    const r1 = await run({ 'w.hex': cip30(vkey(pay), vkey(stake)) }, 'register.cbor.hex', ['w.hex'], { summary: { ...summary, dustKey: `73${'55'.repeat(32)}` } });
     expect(r1.code).toBe(2);
     expect(r1.err).toMatch(/fails register's checks[\s\S]*datum/);
     // A recorded input worth more: ADA no longer balances.
@@ -215,7 +215,7 @@ describe('assemble a registration', () => {
   });
 
   it('refuses a transaction that is not the one the summary describes', async () => {
-    const other = await decideRegister({ ...facts, dustKey: '55'.repeat(33) }, { ttlHours: 24 }, async () => [{ purpose: 'mint', index: 0, mem: 80_108n, steps: 28_929_016n }]);
+    const other = await decideRegister({ ...facts, dustKey: `73${'55'.repeat(32)}` }, { ttlHours: 24 }, async () => [{ purpose: 'mint', index: 0, mem: 80_108n, steps: 28_929_016n }]);
     if (other.kind !== 'built') throw new Error('not built');
     const r = await run({ 'register.cbor.hex': toHex(other.built.tx), 'w.hex': cip30(vkey(pay), vkey(stake)) }, 'register.cbor.hex', ['w.hex']);
     expect(r.code).toBe(2);

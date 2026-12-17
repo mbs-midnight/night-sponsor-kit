@@ -100,10 +100,10 @@ export const DAPP = {
 } as const;
 
 /**
- * Length of the DUST key the registration datum carries. The validator accepts
- * at most 33 bytes, and registrations made with the cNgD DApp carry 33 (CBOR
- * head 0x5821; test/fixtures/koios/mainnet-registrations.json). Min-ADA grows
- * with the datum, so 33 gives the upper bound.
+ * The longest DUST key a registration datum carries: the validator and the node
+ * accept at most 33 bytes. Most keys are 33 (CBOR head 0x5821); about 0.8 % are
+ * 32 or shorter (dustKeyIssue). Min-ADA grows with the datum, so 33 gives the
+ * upper bound.
  */
 export const DUST_KEY_BYTES = 33;
 
