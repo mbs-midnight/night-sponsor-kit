@@ -562,6 +562,25 @@ hash, the summary and `assemble`.
      registration and holding cNIGHT, all generating on the indexer
      (`e2e/short-keys-select.ts`, then `e2e/short-keys-check.ts` with a mainnet
      `INDEXER_AUTH_HEADER` from `.env.mainnet`).
+   - **Run 2026-12-17: not passed; 4 of the 5 picks generate.** The fifth is registered on
+     the indexer to the right DUST address, with rate 0. Extended with
+     `e2e/short-keys-survey.ts` to every key that fits the rule, plus a 33-byte control
+     chosen by the same rule:
+     - 32-byte keys: 24 checked, 23 generating, 1 zero rate (the same key);
+     - 33-byte control: 20 checked, 20 generating.
+   - **The zero-rate key**, in counts and ages only:
+     - registration 6,040 h old;
+     - one cNIGHT UTXO, created 241.5 h before the registration, under the counted asset
+       name;
+     - no other registration in the key's newest 100 transactions;
+     - the indexer says registered = true, rate 0, nightBalance 0, and its status UTXO is
+       the registration;
+     - one registration listed, valid.
+   - **Reading:** Midnight accepts the 32-byte key but sees no NIGHT behind it. The UTXO is
+     at a base address with header type 1 (a script payment credential with a key stake
+     credential). The other 23 generating short keys show the key length isn't the cause on
+     its own. Whether script-payment addresses count is not yet established. Key B's
+     preprod activation tests a 32-byte key at a plain key address.
 6. **Lock exactly 1,586,080 lovelace**, as the DApp does (§1a). `register` refuses if the
    ledger minimum for the output ever exceeds it, rather than silently locking more.
 7. **Order of work:** `register`; then `deregister --keep` (the one-transaction fix for a
