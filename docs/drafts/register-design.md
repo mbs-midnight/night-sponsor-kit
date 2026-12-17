@@ -371,6 +371,19 @@ cardano-cli witnesses in Docker (offline), `assemble` with its online re-check, 
 - `check` then shows exactly one live registration to DUST address A. Midnight activation
   (≥ 12 h) is still to be checked, with the preprod indexer.
 
+**Key A split, before activation (2026-12-17; SPEC §9 item 9):** `split --allow-before-active`
+with a preprod `call_typical:1000` plan; cardano-cli witness in Docker (offline, payment key
+only); `assemble`; one Koios `/submittx`.
+- Transaction `4c42f253c8b2c74cff11b9a6d81bde23378f1bf12a095965417aedd8adfec545`, in block
+  5,540,349 (epoch 332, slot 141838198), **block time 2026-12-17 15:29:58Z**; 1,311 bytes,
+  fee 0.213065 ADA. It spends the pre-registration cNIGHT UTXO (1,000 cNIGHT) and makes 10
+  UTXOs of 100 cNIGHT (the plan's 10 × 47.038, with the surplus spread evenly).
+- **Expected, from the node source:** Midnight reads Cardano in order, so the registration
+  (13:33:52Z) is in the mapping before the split's creates are observed (`handle_create`).
+  All 10 UTXOs should count from the split's block, 15:29:58Z, and be visible no earlier than
+  2026-12-18 03:29:58Z. The watch should then show key A generating (RAMPING) without
+  passing through SPLIT next.
+
 **Real preprod run, key B (2026-12-17):** a browser wallet (1AM, CIP-30), `register` to DUST
 address B (a 32-byte key: length byte `0x6f`, 31 key bytes), `api.signTx(cbor, true)` in the
 browser console, `assemble` on the returned witness set with its online re-check, then one Koios
