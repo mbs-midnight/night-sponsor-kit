@@ -371,6 +371,22 @@ cardano-cli witnesses in Docker (offline), `assemble` with its online re-check, 
 - `check` then shows exactly one live registration to DUST address A. Midnight activation
   (≥ 12 h) is still to be checked, with the preprod indexer.
 
+**Real preprod run, key B (2026-12-17):** a browser wallet (1AM, CIP-30), `register` to DUST
+address B (a 32-byte key: length byte `0x6f`, 31 key bytes), `api.signTx(cbor, true)` in the
+browser console, `assemble` on the returned witness set with its online re-check, then one Koios
+`/submittx`.
+- **1AM returned both witnesses, payment and stake, for a stake-key required signer:** the
+  witness set `{0: [2 vkey witnesses]}` hashes to the payment key `87376fc7…` and the stake key
+  `a09876fc…`. One `signTx` call with `partialSign = true` is enough; no second call or
+  stake-only signing step was needed.
+- Transaction `bcd643df93ac7853cb377ed72698bfcd9fce08da4c0e8bb478e12203717f19b4`, in block
+  5,540,271 (epoch 332, slot 141836310, 2026-12-17 14:58:30Z); 3,918 bytes, fee 0.334817 ADA.
+- The id was the same at the build, in cardano-cli's reading of the signed file, and in the Koios
+  response. The datum holds address B's 32-byte payload; the cNIGHT UTXO was not spent.
+- `check` then shows exactly one live registration to DUST address B. Midnight activation (no
+  earlier than 2026-12-18 02:58:30Z) is still to be checked: it is the first real check that
+  Midnight generates DUST for a short key registered through the kit.
+
 ## 7. Test plan
 
 Preview is gone (since 2026-12-15), so this runs on **preprod**:
