@@ -50,6 +50,8 @@ export async function gatherRegisterFacts(i: GatherRegisterInput): Promise<Regis
 
 export interface RegisterOptions {
   ttlHours: number;
+  /** Re-create every cNIGHT UTXO in the registration (the default); false with --no-rotate. */
+  rotate: boolean;
   /** UTXOs the ledger does not hold, passed to the evaluator (the dry build only). */
   additionalUtxos?: StakeUtxo[];
 }
@@ -92,7 +94,7 @@ export async function decideRegister(f: RegisterFacts, o: RegisterOptions, evalu
   if (!plutus) return refused(`Koios returned no Plutus parameters (prices, collateral, PlutusV3 cost model) for epoch ${f.params.epoch}; a registration cannot be built without them.`);
   const params = f.params as CardanoParams & { plutus: PlutusParams };
 
-  const build = (units: ExUnits): BuiltRegister => buildRegister({ net, params, credential: f.credential, dustKey: f.dustKey, utxos: f.utxos, ttlHours: o.ttlHours, units });
+  const build = (units: ExUnits): BuiltRegister => buildRegister({ net, params, credential: f.credential, dustKey: f.dustKey, utxos: f.utxos, ttlHours: o.ttlHours, units, rotate: o.rotate });
   let built: BuiltRegister;
   let evaluated: Evaluated;
   try {
@@ -115,7 +117,7 @@ export async function decideRegister(f: RegisterFacts, o: RegisterOptions, evalu
 
   const utxos = new Map(f.utxos.map((u) => [refOf(u), u]));
   for (const u of o.additionalUtxos ?? []) utxos.set(refOf(u), u);
-  const result = checkRegister(built.tx, { net, params, credential: f.credential, dustKey: f.dustKey, utxos, tipSlot: f.params.tipSlot });
+  const result = checkRegister(built.tx, { net, params, credential: f.credential, dustKey: f.dustKey, utxos, tipSlot: f.params.tipSlot, rotate: o.rotate });
   if (result.failures.length || !result.register) return { kind: 'invariant-failed', built, result };
   return { kind: 'built', built, result: { ...result, register: result.register }, evaluated };
 }

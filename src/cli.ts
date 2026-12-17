@@ -49,9 +49,10 @@ program
   .option('--network <network>', 'mainnet, preprod or preview (testnet addresses need it; default: $NETWORK)')
   .option('--ttl-hours <hours>', 'hours the transaction stays valid, for custodians who sign later', '24')
   .option('--out <prefix>', 'output file prefix: <prefix>.cbor.hex, .tx.json, .summary.txt, .summary.json', 'register')
+  .option('--no-rotate', 'leave existing cNIGHT where it is (default: re-create it in the registration so Midnight counts it). Without rotation, cNIGHT held before the registration generates nothing until it moves')
   .option('--force', 'replace the output files if they exist')
   .addHelpText('after', '\nReads Koios, and has the script evaluated by Ogmios through Koios (read-only). Environment: KOIOS_URL, KOIOS_TOKEN.\nExit codes: 0 written; 2 refused (the reason is printed); 1 could not run.')
-  .action(async (address: string, opts: { dust?: string; network?: string; ttlHours?: string; out?: string; force?: boolean }) => {
+  .action(async (address: string, opts: { dust?: string; network?: string; ttlHours?: string; out?: string; force?: boolean; rotate?: boolean }) => {
     process.exitCode = await runRegister(address, opts, { ...realDeps(), readFile: readFileUtf8 });
   });
 

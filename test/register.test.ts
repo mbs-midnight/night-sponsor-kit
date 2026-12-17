@@ -19,6 +19,7 @@ import { addKeyWitnesses, dummyWitnesses } from '../src/cardano/witness.js';
 import { runRegister } from '../src/commands/register.js';
 import { NETWORKS, NETWORK_KEYS } from '../src/networks.js';
 import { decideRegister, withMargin, type RegisterFacts } from '../src/register/facts.js';
+import { registerSummaryOf, registerSummaryText } from '../src/register/summary.js';
 import { FIXTURES } from './helpers.js';
 import { newKey, type Key } from './split-helpers.js';
 
@@ -53,9 +54,9 @@ async function built(): Promise<{ tx: Uint8Array; ctx: RegisterContext; pay: Key
   const pay = newKey();
   const stake = newKey();
   const utxos = [utxoAt(pay, stake, 10_000_000n)];
-  const d = await decideRegister(factsFor(stake, utxos), { ttlHours: 24 }, evaluator());
+  const d = await decideRegister(factsFor(stake, utxos), { ttlHours: 24, rotate: true }, evaluator());
   if (d.kind !== 'built') throw new Error(`expected a build: ${JSON.stringify(d.kind === 'refused' ? d.reason : d.result.failures)}`);
-  return { tx: d.built.tx, ctx: { net, params: PARAMS, credential: stake.hash, dustKey: DUST, utxos: new Map(utxos.map((u) => [refOf(u), u])), tipSlot: PARAMS.tipSlot }, pay, stake };
+  return { tx: d.built.tx, ctx: { net, params: PARAMS, credential: stake.hash, dustKey: DUST, utxos: new Map(utxos.map((u) => [refOf(u), u])), tipSlot: PARAMS.tipSlot, rotate: true }, pay, stake };
 }
 
 /** Rebuild with an edited body; the witness set stays as it was. */
@@ -113,16 +114,117 @@ describe('build', () => {
     expect(signedSizeAndFee(tx, 2, PARAMS, c.units).fee).toBe(c.fee);
   });
 
-  it('spends a cNIGHT UTXO only when ADA-only ones do not cover it, and returns the cNIGHT in the change', async () => {
+});
+
+const CN = (q: bigint) => ({ policy: net.cnightPolicy, name: net.cnightAssetName, quantity: q });
+const OTHER = { policy: 'ab'.repeat(28), name: '74657374', quantity: 7n };
+
+/** A key with cNIGHT at two addresses (two UTXOs at A, one at B, one of them carrying another token too) and ADA-only funds. */
+async function rotating(rotate = true): Promise<{ tx: Uint8Array; ctx: RegisterContext; d: Awaited<ReturnType<typeof decideRegister>>; f: RegisterFacts; a: Key; b: Key; stake: Key; cn: StakeUtxo[]; funds: StakeUtxo }> {
+  const a = newKey();
+  const b = newKey();
+  const stake = newKey();
+  const cn = [utxoAt(a, stake, 1_500_000n, [CN(400_000_000n)]), utxoAt(a, stake, 1_400_000n, [CN(100_000_000n), OTHER]), utxoAt(b, stake, 2_000_000n, [CN(500_000_000n)])];
+  const funds = utxoAt(a, stake, 10_000_000n);
+  const f = factsFor(stake, [...cn, funds]);
+  const d = await decideRegister(f, { ttlHours: 24, rotate }, evaluator());
+  if (d.kind !== 'built') throw new Error(`expected a build: ${JSON.stringify(d.kind === 'refused' ? d.reason : d.result.failures)}`);
+  return { tx: d.built.tx, ctx: { net, params: PARAMS, credential: stake.hash, dustKey: DUST, utxos: new Map(f.utxos.map((u) => [refOf(u), u])), tipSlot: PARAMS.tipSlot, rotate }, d, f, a, b, stake, cn, funds };
+}
+
+describe('cNIGHT rotation (decision 1, option c)', () => {
+  it('re-creates every cNIGHT UTXO in the registration: one output per address, the same tokens back, the registration first', async () => {
+    const { d, a, b, stake, cn } = await rotating();
+    if (d.kind !== 'built') return;
+    const c = d.result.register;
+    expect(d.result.failures).toEqual([]);
+    for (const u of cn) expect(c.inputs.map(refOf)).toContain(refOf(u));
+    const addrA = baseAddressOf(net, a.hash, stake.hash);
+    const addrB = baseAddressOf(net, b.hash, stake.hash);
+    expect(c.outputs).toHaveLength(4);
+    expect(c.outputs[0].address).toBe(net.mappingValidator);
+    const rot = c.outputs.slice(1, 3);
+    expect(rot.map((o) => o.address)).toEqual([addrA, addrB].sort());
+    const atA = rot.find((o) => o.address === addrA)!;
+    const atB = rot.find((o) => o.address === addrB)!;
+    expect(atA.assets).toEqual(expect.arrayContaining([CN(500_000_000n), OTHER]));
+    expect(atA.assets).toHaveLength(2);
+    expect(atB.assets).toEqual([CN(500_000_000n)]);
+    expect(c.outputs[3].assets).toEqual([]);
+    expect(c.signers).toEqual([...[a.hash, b.hash].sort(), stake.hash]);
+    expect(d.built.rotations.map((r) => r.from.length).sort()).toEqual([1, 2]);
+  });
+
+  it('signs to the size the fee was computed for, with every payment key that spends cNIGHT', async () => {
+    const { tx, ctx } = await rotating();
+    const c = checkRegister(tx, ctx).register!;
+    const parts = txParts(tx);
+    expect(txFromParts({ ...parts, witnessSet: addKeyWitnesses(parts.witnessSet, dummyWitnesses(c.signers.length)) }).length).toBe(c.signedBytes);
+    expect(c.signers).toHaveLength(3);
+  });
+
+  it('with no cNIGHT at the key, rotation is a no-op and the summary says so', async () => {
     const pay = newKey();
     const stake = newKey();
-    const cnight = utxoAt(pay, stake, 5_000_000n, [{ policy: net.cnightPolicy, name: net.cnightAssetName, quantity: 1_000_000_000n }]);
-    const small = utxoAt(pay, stake, 2_500_000n);
-    const d = await decideRegister(factsFor(stake, [cnight, small]), { ttlHours: 24 }, evaluator());
-    expect(d.kind).toBe('built');
+    const f = factsFor(stake, [utxoAt(pay, stake, 10_000_000n)]);
+    const d = await decideRegister(f, { ttlHours: 24, rotate: true }, evaluator());
+    if (d.kind !== 'built') throw new Error('not built');
+    expect(d.result.register.outputs).toHaveLength(2);
+    const s = registerSummaryOf(f, d.built, d.result.register, d.evaluated, { now: new Date(0), rotate: true });
+    expect(s.rotate).toBe(true);
+    expect(s.rotated).toEqual([]);
+    expect(registerSummaryText(s, { prefix: 'register', cbor: 'register.cbor.hex', envelope: 'register.tx.json' }).join('\n')).toMatch(/holds no cNIGHT now, so there is nothing to re-create/);
+  });
+
+  it('the summary explains the rotation and records it for assemble', async () => {
+    const { d, f, cn } = await rotating();
     if (d.kind !== 'built') return;
-    expect(d.result.register.inputs.map(refOf).sort()).toEqual([refOf(cnight), refOf(small)].sort());
-    expect(d.result.register.outputs[1].assets).toEqual(cnight.assets);
+    const s = registerSummaryOf(f, d.built, d.result.register, d.evaluated, { now: new Date(0), rotate: true });
+    expect(s.rotate).toBe(true);
+    expect([...s.rotated!].sort()).toEqual(cn.map(refOf).sort());
+    const text = registerSummaryText(s, { prefix: 'register', cbor: 'register.cbor.hex', envelope: 'register.tx.json' }).join('\n');
+    expect(text).toMatch(/Midnight counts a cNIGHT UTXO only if it is created after the registration; this transaction re-creates yours in the same transaction, after the registration/);
+    expect(text).toMatch(/Outputs \(4\):/);
+    expect(text).toMatch(/\(your cNIGHT, re-created\)/);
+    expect(text).toMatch(/any output other than these 4/);
+    expect(s.invariants[0]).toMatch(/one output per address that held cNIGHT/);
+  });
+
+  it('refuses cNIGHT at a script-payment address, and suggests --no-rotate', async () => {
+    const pay = newKey();
+    const stake = newKey();
+    const script = CSL.BaseAddress.new(0, CSL.Credential.from_scripthash(CSL.ScriptHash.from_hex('cd'.repeat(28))), CSL.Credential.from_keyhash(CSL.Ed25519KeyHash.from_hex(stake.hash))).to_address().to_bech32('addr_test');
+    const atScript: StakeUtxo = { ...utxoAt(pay, stake, 2_000_000n, [CN(1_000_000n)]), address: script };
+    const f = factsFor(stake, [utxoAt(pay, stake, 10_000_000n), atScript]);
+    const d = await decideRegister(f, { ttlHours: 24, rotate: true }, evaluator());
+    expect(d.kind === 'refused' && d.reason).toMatch(/script-payment address[\s\S]*cannot produce a script's witness[\s\S]*--no-rotate/);
+    const n = await decideRegister(f, { ttlHours: 24, rotate: false }, evaluator());
+    expect(n.kind).toBe('built');
+  });
+
+  describe('--no-rotate', () => {
+    it('leaves every cNIGHT UTXO where it is: two outputs, no cNIGHT input', async () => {
+      const { d, cn } = await rotating(false);
+      if (d.kind !== 'built') return;
+      expect(d.result.register.outputs).toHaveLength(2);
+      for (const u of cn) expect(d.result.register.inputs.map(refOf)).not.toContain(refOf(u));
+      expect(d.built.rotations).toEqual([]);
+    });
+    it('never spends cNIGHT to cover ADA: refuses instead', async () => {
+      const pay = newKey();
+      const stake = newKey();
+      const d = await decideRegister(factsFor(stake, [utxoAt(pay, stake, 5_000_000n, [CN(1_000_000_000n)]), utxoAt(pay, stake, 2_500_000n)]), { ttlHours: 24, rotate: false }, evaluator());
+      expect(d.kind === 'refused' && d.reason).toMatch(/not enough ADA/);
+    });
+    it('the summary warns that existing cNIGHT generates nothing until it moves', async () => {
+      const { d, f } = await rotating(false);
+      if (d.kind !== 'built') return;
+      const s = registerSummaryOf(f, d.built, d.result.register, d.evaluated, { now: new Date(0), rotate: false });
+      expect(s.rotate).toBe(false);
+      const text = registerSummaryText(s, { prefix: 'register', cbor: 'register.cbor.hex', envelope: 'register.tx.json' }).join('\n');
+      expect(text).toMatch(/WARNING: built with --no-rotate[\s\S]*generates no DUST until it moves\. Run split/);
+      expect(s.invariants[0]).toMatch(/^exactly two outputs/);
+    });
   });
 });
 
@@ -134,7 +236,7 @@ describe('DUST keys shorter than 33 bytes (decision 5)', () => {
     const pay = newKey();
     const stake = newKey();
     const utxos = [utxoAt(pay, stake, 10_000_000n)];
-    const d = await decideRegister(factsFor(stake, utxos, { dustKey: SDK_KEYS[len] }), { ttlHours: 24 }, evaluator());
+    const d = await decideRegister(factsFor(stake, utxos, { dustKey: SDK_KEYS[len] }), { ttlHours: 24, rotate: true }, evaluator());
     if (d.kind !== 'built') throw new Error(JSON.stringify(d.kind === 'refused' ? d.reason : d.result.failures));
     expect(d.built.datumHex).toBe(`d8799fd8799f581c${stake.hash}ff58${len.toString(16)}${SDK_KEYS[len]}ff`);
     const out = CSL.Transaction.from_bytes(d.built.tx).body().outputs().get(0);
@@ -145,38 +247,38 @@ describe('DUST keys shorter than 33 bytes (decision 5)', () => {
 describe('refusals', () => {
   it('refuses a stake key that already has a live registration', async () => {
     const stake = newKey();
-    const d = await decideRegister(factsFor(stake, [utxoAt(newKey(), stake, 10_000_000n)], { live: [{ tx: 'ab'.repeat(32), ix: 0, time: 1, dust: DUST }] }), { ttlHours: 24 }, evaluator());
+    const d = await decideRegister(factsFor(stake, [utxoAt(newKey(), stake, 10_000_000n)], { live: [{ tx: 'ab'.repeat(32), ix: 0, time: 1, dust: DUST }] }), { ttlHours: 24, rotate: true }, evaluator());
     expect(d).toMatchObject({ kind: 'refused' });
     expect(d.kind === 'refused' && d.reason).toMatch(/already has a live registration.*Do not register again/);
   });
   it('refuses without an ADA-only UTXO for collateral', async () => {
     const pay = newKey();
     const stake = newKey();
-    const d = await decideRegister(factsFor(stake, [utxoAt(pay, stake, 50_000_000n, [{ policy: net.cnightPolicy, name: '', quantity: 5n }])]), { ttlHours: 24 }, evaluator());
+    const d = await decideRegister(factsFor(stake, [utxoAt(pay, stake, 50_000_000n, [{ policy: net.cnightPolicy, name: '', quantity: 5n }])]), { ttlHours: 24, rotate: true }, evaluator());
     expect(d.kind === 'refused' && d.reason).toMatch(/no ADA-only UTXO/);
   });
   it('refuses when the ADA does not cover the lock, the fee and the change', async () => {
     const pay = newKey();
     const stake = newKey();
-    const d = await decideRegister(factsFor(stake, [utxoAt(pay, stake, 2_000_000n)]), { ttlHours: 24 }, evaluator());
+    const d = await decideRegister(factsFor(stake, [utxoAt(pay, stake, 2_000_000n)]), { ttlHours: 24, rotate: true }, evaluator());
     expect(d.kind === 'refused' && d.reason).toMatch(/not enough ADA/);
   });
   it('refuses an evaluation above the ceiling', async () => {
     const stake = newKey();
-    const d = await decideRegister(factsFor(stake, [utxoAt(newKey(), stake, 10_000_000n)]), { ttlHours: 24 }, evaluator({ mem: 900_000n, steps: 1n }));
+    const d = await decideRegister(factsFor(stake, [utxoAt(newKey(), stake, 10_000_000n)]), { ttlHours: 24, rotate: true }, evaluator({ mem: 900_000n, steps: 1n }));
     expect(d.kind === 'refused' && d.reason).toMatch(/above the kit's ceiling/);
   });
   it('refuses when the final evaluation needs more than the declared units', async () => {
     const stake = newKey();
     let calls = 0;
     const growing: Evaluator = async () => [{ purpose: 'mint', index: 0, mem: calls++ ? 200_000n : MEASURED.mem, steps: MEASURED.steps }];
-    const d = await decideRegister(factsFor(stake, [utxoAt(newKey(), stake, 10_000_000n)]), { ttlHours: 24 }, growing);
+    const d = await decideRegister(factsFor(stake, [utxoAt(newKey(), stake, 10_000_000n)]), { ttlHours: 24, rotate: true }, growing);
     expect(d.kind === 'refused' && d.reason).toMatch(/more than the .* it declares/);
   });
   it('refuses an evaluation with other scripts in it', async () => {
     const stake = newKey();
     const two: Evaluator = async () => [{ purpose: 'mint', index: 0, ...MEASURED }, { purpose: 'spend', index: 0, ...MEASURED }];
-    const d = await decideRegister(factsFor(stake, [utxoAt(newKey(), stake, 10_000_000n)]), { ttlHours: 24 }, two);
+    const d = await decideRegister(factsFor(stake, [utxoAt(newKey(), stake, 10_000_000n)]), { ttlHours: 24, rotate: true }, two);
     expect(d.kind === 'refused' && d.reason).toMatch(/not one budget for the mint/);
   });
 });
@@ -334,5 +436,40 @@ describe('invariants refuse a mutated transaction', () => {
       return txFromParts({ ...parts, witnessSet: addKeyWitnesses(parts.witnessSet, dummyWitnesses(1)) });
     })).toMatch(/witness set has entries \[0, 5, 7\]/);
   });
-});
 
+  describe('with rotation', () => {
+    const failuresRot = async (mutate: (tx: Uint8Array, k: Awaited<ReturnType<typeof rotating>>) => Uint8Array, ctxEdit: (c: RegisterContext, k: Awaited<ReturnType<typeof rotating>>) => RegisterContext = (c) => c): Promise<string> => {
+      const k = await rotating();
+      expect(checkRegister(k.tx, k.ctx).failures).toEqual([]);
+      return checkRegister(mutate(k.tx, k), ctxEdit(k.ctx, k)).failures.join('\n');
+    };
+    it('cNIGHT diverted to another address of the same stake key', async () => {
+      expect(await failuresRot((tx, { stake }) => replaceOutputs(tx, (outs) => outs.map((o, i) => (i === 1 ? CSL.TransactionOutput.new(CSL.Address.from_bech32(baseAddressOf(net, newKey().hash, stake.hash)), o.amount()) : o)))))
+        .toMatch(/re-creates cNIGHT at .*, not back at/);
+    });
+    it('cNIGHT dropped from a re-created output', async () => {
+      expect(await failuresRot((tx) => replaceOutputs(tx, (outs) => outs.map((o, i) => (i === 2 ? CSL.TransactionOutput.new(o.address(), CSL.Value.new(o.amount().coin())) : o)))))
+        .toMatch(/does not carry exactly the tokens[\s\S]*token .* out/);
+    });
+    it('a re-created output to an enterprise address', async () => {
+      expect(await failuresRot((tx, { a }) => replaceOutputs(tx, (outs) => outs.map((o, i) => (i === 1 ? CSL.TransactionOutput.new(CSL.EnterpriseAddress.new(0, CSL.Credential.from_keyhash(CSL.Ed25519KeyHash.from_hex(a.hash))).to_address(), o.amount()) : o)))))
+        .toMatch(/output 1 \(re-created cNIGHT\) pays .*, which is an enterprise address/);
+    });
+    it('the cNIGHT moved into the change', async () => {
+      expect(await failuresRot((tx) => replaceOutputs(tx, (outs) => {
+        const [reg, r1, r2, ch] = outs;
+        const v = ch.amount().checked_add(CSL.Value.new_with_assets(CSL.BigNum.zero(), r2.amount().multiasset()!));
+        return [reg, r1, CSL.TransactionOutput.new(ch.address(), v)];
+      }))).toMatch(/not exactly 4[\s\S]*change \(output 2\) carries cNIGHT/);
+    });
+    it('a cNIGHT UTXO at the stake key left unspent', async () => {
+      expect(await failuresRot((tx) => tx, (c, { a, stake }) => {
+        const left = utxoAt(a, stake, 1_200_000n, [CN(9n)]);
+        return { ...c, utxos: new Map([...c.utxos, [refOf(left), left]]) };
+      })).toMatch(/cNIGHT UTXO .* is not spent: rotating/);
+    });
+    it('a rotated transaction checked as --no-rotate', async () => {
+      expect(await failuresRot((tx) => tx, (c) => ({ ...c, rotate: false }))).toMatch(/carry cNIGHT .*, but this registration was built with --no-rotate[\s\S]*not exactly two/);
+    });
+  });
+});

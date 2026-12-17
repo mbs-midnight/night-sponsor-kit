@@ -56,7 +56,7 @@ export async function runPlan(estimatorArg: string, opts: PlanOptions, deps: Dep
     for (const line of planReport(plan)) deps.log(line);
     deps.writeFile(out, `${JSON.stringify(plan, null, 2)}\n`);
     deps.log('');
-    deps.log(`Wrote ${out}. Next: fund the stake key, register once in the cNgD DApp, then run \`night-sponsor-kit check <stake address> --plan ${opts.out ?? 'plan.json'}\`.`);
+    deps.log(`Wrote ${out}. Next: fund the stake key, register once (\`night-sponsor-kit register <stake address> --dust <DUST address>\`, or the cNgD DApp), then run \`night-sponsor-kit check <stake address> --plan ${opts.out ?? 'plan.json'}\`.`);
     return 0;
   } catch (e) {
     if (e instanceof PlanRefused || e instanceof EstimateRefused) {

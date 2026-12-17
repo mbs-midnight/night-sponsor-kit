@@ -2,7 +2,7 @@
 // for assemble). The transaction files are written as for split.
 import { bech32Encode, dustAddressOf } from '../cardano/address.js';
 import { refOf, type Asset, type StakeUtxo } from '../cardano/invariants.js';
-import { REGISTER_INVARIANTS, type CheckedRegister } from '../cardano/register-invariants.js';
+import { registerInvariants, type CheckedRegister } from '../cardano/register-invariants.js';
 import type { BuiltRegister } from '../cardano/register-tx.js';
 import { validatorHash } from '../cardano/sizing.js';
 import { NETWORKS, waitText, type NetworkKey } from '../networks.js';
@@ -25,6 +25,13 @@ export interface RegisterSummary {
   createdAt: string;
   /** Set when the build used simulated inputs (e2e dry build): never sign it. */
   simulated?: string;
+  /**
+   * Built to re-create every cNIGHT UTXO at the stake key (the default), or with --no-rotate.
+   * Absent in summaries written before rotation existed: those never rotated.
+   */
+  rotate?: boolean;
+  /** The cNIGHT UTXOs re-created (spent here, the same tokens back at the same address), by "tx#ix". */
+  rotated?: string[];
   txId: string;
   stake: string;
   credential: string;
@@ -55,7 +62,7 @@ export interface RegisterSummary {
   invariants: string[];
 }
 
-export function registerSummaryOf(f: RegisterFacts, b: BuiltRegister, c: CheckedRegister, ev: Evaluated, o: { now: Date; simulated?: string }): RegisterSummary {
+export function registerSummaryOf(f: RegisterFacts, b: BuiltRegister, c: CheckedRegister, ev: Evaluated, o: { now: Date; simulated?: string; rotate: boolean }): RegisterSummary {
   const net = NETWORKS[f.net];
   const p = f.params;
   const pl = p.plutus!;
@@ -67,6 +74,8 @@ export function registerSummaryOf(f: RegisterFacts, b: BuiltRegister, c: Checked
     network: f.net,
     createdAt: iso(o.now),
     ...(o.simulated ? { simulated: o.simulated } : {}),
+    rotate: o.rotate,
+    rotated: b.rotations.flatMap((r) => r.from.map(refOf)),
     txId: c.txId,
     stake: f.stake,
     credential: f.credential,
@@ -96,7 +105,7 @@ export function registerSummaryOf(f: RegisterFacts, b: BuiltRegister, c: Checked
         maxTxExMem: pl.maxTxExMem.toString(), maxTxExSteps: pl.maxTxExSteps.toString(), costModelV3: pl.costModelV3,
       },
     },
-    invariants: [...REGISTER_INVARIANTS],
+    invariants: registerInvariants(o.rotate),
   };
 }
 
@@ -144,13 +153,30 @@ export function registerSummaryText(s: RegisterSummary, files: { prefix: string;
   lines.push(`Inputs (${s.inputs.length}):`);
   for (const i of s.inputs) lines.push(`  ${i.ref}  ${val(i.lovelace, i.assets)}  at ${i.address}`);
   lines.push('');
-  lines.push('Outputs (2):');
-  const [reg, change] = s.outputs;
+  lines.push(`Outputs (${s.outputs.length}):`);
+  const reg = s.outputs[0];
+  const change = s.outputs.length > 1 ? s.outputs[s.outputs.length - 1] : undefined;
+  const recreated = s.outputs.slice(1, -1);
   lines.push(`  #0  ${val(reg.lovelace, reg.assets)}  to the mapping validator ${reg.address}`);
   lines.push(`      inline datum, ${s.datumHex.length / 2} bytes: ${s.datumHex}`);
   lines.push(`        = Constr0[Constr0[stake key hash ${s.credential}], DUST key ${s.dustKey}]`);
-  if (change) lines.push(`  #1  ${val(change.lovelace, change.assets)}  (change) to ${change.address}`);
+  for (const o of recreated) lines.push(`  #${o.index}  ${val(o.lovelace, o.assets)}  (your cNIGHT, re-created) to ${o.address}`);
+  if (change) lines.push(`  #${change.index}  ${val(change.lovelace, change.assets)}  (change) to ${change.address}`);
   lines.push('');
+  const rotated = s.rotated ?? [];
+  if (s.rotate && rotated.length) {
+    lines.push(`cNIGHT rotation: Midnight counts a cNIGHT UTXO only if it is created after the registration; this transaction re-creates yours in the same transaction, after the registration.`);
+    lines.push(`  It spends the ${rotated.length} cNIGHT UTXO(s) at this stake key (${rotated.join(', ')}) and returns the same tokens, with their min-ADA, to the same address: one output per address.`);
+    lines.push('  The cNIGHT does not leave your addresses. Midnight counts it once it applies the registration, with DUST from this transaction\'s block.');
+    lines.push('');
+  } else if (s.rotate) {
+    lines.push('cNIGHT rotation: this stake key holds no cNIGHT now, so there is nothing to re-create. cNIGHT sent to it after this registration counts.');
+    lines.push('');
+  } else if (s.rotate === false) {
+    lines.push('WARNING: built with --no-rotate. The cNIGHT this stake key already holds stays where it is, and Midnight never counts a cNIGHT UTXO created');
+    lines.push('  before the registration: it generates no DUST until it moves. Run split once the registration is active.');
+    lines.push('');
+  }
   lines.push(`Mint: +1 auth token ${s.authPolicy}."" (the validator's own policy), redeemer Create = Constr0[]`);
   lines.push(`Fee: ${ada(s.fee)}: the minimum for ${s.signedBytes} bytes once signed, plus ${ada(s.scriptFee)} for ${s.executionUnits.mem} mem and ${s.executionUnits.steps} steps`);
   lines.push(`  (evaluated: ${s.executionUnits.evaluated.mem} mem, ${s.executionUnits.evaluated.steps} steps; declared 5 % above).`);
@@ -170,7 +196,8 @@ export function registerSummaryText(s: RegisterSummary, files: { prefix: string;
   lines.push('');
   lines.push('Reject it (do not sign) if your wallet or device shows:');
   lines.push('  - a transaction id other than the one above;');
-  lines.push(`  - any output other than these two, or output #0 not at exactly ${reg.address};`);
+  lines.push(`  - any output other than these ${s.outputs.length === 2 ? 'two' : s.outputs.length}, or output #0 not at exactly ${reg.address};`);
+  if (recreated.length) lines.push('  - your cNIGHT going anywhere other than the address it came from, or less of it coming back;');
   lines.push('  - change or a collateral return going to an address you do not control;');
   lines.push(`  - any mint other than +1 of ${s.authPolicy} with an empty name, or any burn;`);
   lines.push('  - a required signer other than your own stake key;');
@@ -184,5 +211,6 @@ export function registerSummaryText(s: RegisterSummary, files: { prefix: string;
   lines.push('The cNgD DApp shows this registration only when the Midnight wallet holding this DUST address is connected. If it says "not registered",');
   lines.push(`run \`night-sponsor-kit check ${s.stake}\`; do not register again.`);
   lines.push(`After it is on chain, Midnight applies it ${waitText(net)} after its block; \`check\` says SPLIT next when it has. Then run split.`);
+  if (s.rotate === false) lines.push('With --no-rotate, the split is what makes your existing cNIGHT count.');
   return lines;
 }

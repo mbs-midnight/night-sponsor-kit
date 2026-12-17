@@ -120,8 +120,8 @@ connected. If it says 'not registered', run `night-sponsor-kit check`; do not re
 
 | Body field | Value | Differs from the DApp |
 |---|---|---|
-| 0 inputs | ADA-only UTXOs at base addresses with this stake key, largest first, until the lock, fee and change are covered. A cNIGHT UTXO only if there is no other way; its cNIGHT returns in the change (and counts, by the ordering above). | No rotation by default (see §10, decision 1) |
-| 1 outputs | **#0** the registration: validator address; **exactly 1,586,080 lovelace**, the DApp's `LOVELACE_FOR_REGISTRATION` (refused if the ledger minimum ever rises above it), plus 1 auth token; inline datum `d8799f d8799f 581c <stake key hash> ff 5821 <33-byte DUST key> ff`, 73 bytes. **#1** the change, to the collateral UTXO's address (the largest ADA-only UTXO, which is always also an input). | Same amount as the DApp (§10, decision 6; §1a). Registration output kept first. |
+| 0 inputs | **Every cNIGHT UTXO at the stake key** (rotation, the default; §10, decision 1), plus ADA-only UTXOs at base addresses with this stake key, largest first, until the lock, the rotation outputs' min-ADA, the fee and the change are covered. cNIGHT is never spent only to cover ADA. With `--no-rotate`, no cNIGHT UTXO is spent. A cNIGHT UTXO at a script-payment base address is refused when rotating (the kit can't produce that witness; `--no-rotate` builds). | The DApp rotates too, into one UTXO; the kit returns the cNIGHT to each address it came from |
+| 1 outputs | **#0** the registration: validator address; **exactly 1,586,080 lovelace**, the DApp's `LOVELACE_FOR_REGISTRATION` (refused if the ledger minimum ever rises above it), plus 1 auth token; inline datum `d8799f d8799f 581c <stake key hash> ff 5821 <33-byte DUST key> ff`, 73 bytes. **#1…#k** (rotating) one output per address that held cNIGHT, in address order: the same tokens back, at the same address, with min-ADA. **Last** the change, to the collateral UTXO's address (the largest ADA-only UTXO, which is always also an input); it carries no cNIGHT when rotating. | Same amount as the DApp (§10, decision 6; §1a). Registration output kept first. |
 | 2 fee | The minimum for the signed size plus execution units: about 0.33 ADA (`44 × ≈3,900 + 155,381 + 6,709`; the first build in §11 gives the real figure) | — |
 | 3 TTL | Tip + `--ttl-hours`, **default 24 h**, as for `split` | The DApp sets none. `assemble`'s online re-check covers a duplicate that appears meanwhile (§4, §6). |
 | 9 mint | `{7e69…: {"": 1}}` | — |
@@ -548,10 +548,28 @@ hash, the summary and `assemble`.
 
 ## 10. Decisions (review of 2026-12-16)
 
-1. **No rotation by default.** A smaller transaction and a simpler review; `split` moves
-   everything once the registration is active. The cost is about 12 h of generation.
-   `register --split plan.json` (both in one transaction) may come later, after a preprod
-   measurement.
+1. **Rotate existing cNIGHT by default; `--no-rotate` opts out** (revised 2026-12-17,
+   option c; it replaces "no rotation by default", whose "the cost is about 12 h of
+   generation" was wrong: without a move, existing cNIGHT never counts).
+   - **Why:** Midnight counts a cNIGHT UTXO only if its owner is registered when the UTXO
+     is created (midnight-node `node-2.1.101`, `pallets/cnight-observation/src/lib.rs`
+     lines 791–801, `handle_create`), and a registration never revisits existing UTXOs
+     (`handle_registration`, lines 693–737).
+   - **Why it works in the same transaction:** within one Cardano transaction the node
+     handles the registration (rank 1) before cNIGHT spends (2) and creates (3)
+     (`primitives/cnight-observation/src/lib.rs` lines 433–440, `ordering_rank`, for
+     runtime `spec_version` ≥ 2,000,000), and `handle_registration` writes the mapping
+     that `handle_create` then reads.
+   - **Shape:** one output per address that held cNIGHT, carrying exactly the tokens of the
+     UTXOs spent from that address (cNIGHT and any other token on them), with min-ADA; the
+     cNIGHT never leaves its addresses. Their payment keys sign. The summary JSON records
+     `rotate` and the `rotated` refs, and `assemble` re-runs the matching invariants (a
+     summary without `rotate`, from before this change, is checked as not rotating).
+   - **`--no-rotate`:** two outputs, no cNIGHT input at all; the summary warns that existing
+     cNIGHT generates nothing until it moves (run split).
+   - **Still open:** a preprod measurement with key C (cNIGHT held before registering,
+     rotated by `register`), to confirm it counts from the registration's block.
+   - `register --split plan.json` (rotate straight into the plan's layout) may come later.
 2. **Required signers: the stake key only.** The payment key signs anyway for the inputs.
 3. **`assemble` re-checks online by default**; `--offline` skips it, with a warning.
 4. **Default TTL 24 h**, as for `split`. The `assemble` re-check covers duplicates; 2 h would
@@ -606,14 +624,15 @@ hash, the summary and `assemble`.
      - **The 24 short keys fit:** 20 generating keys have all their cNIGHT UTXOs created at or
        after the registration, and 3 have a mix. The zero-rate key is the only one whose
        cNIGHT UTXOs were all created before its registration.
-   - **Consequence for `register`, open:**
-     - `register` leaves the cNIGHT where it is (decision 1). A key whose cNIGHT already
-       exists will be registered and generate nothing until that cNIGHT moves.
+   - **Consequence for `register`** (decided: decision 1 revised to rotate by default):
+     - Without rotation, a key whose cNIGHT already exists is registered and generates
+       nothing until that cNIGHT moves.
      - The DApp's registration transaction consolidates the cNIGHT (SPEC §3), and so creates
        new UTXOs after the mapping. That is likely why DApp registrations generate at once.
      - Keys A and B on preprod received their cNIGHT before registering, so they should
        show as registered on Midnight with rate 0 until a split.
-     - Decision 1's "the cost is about 12 h of generation" is wrong.
+     - Decision 1's old "the cost is about 12 h of generation" was wrong; decision 1 now
+       rotates.
 6. **Lock exactly 1,586,080 lovelace**, as the DApp does (§1a). `register` refuses if the
    ledger minimum for the output ever exceeds it, rather than silently locking more.
 7. **Order of work:** `register`; then `deregister --keep` (the one-transaction fix for a

@@ -20,6 +20,8 @@ export interface RegisterCliOptions {
   ttlHours?: string;
   out?: string;
   force?: boolean;
+  /** commander's --no-rotate sets this false; default true. */
+  rotate?: boolean;
 }
 
 export interface RegisterDeps extends CheckDeps {
@@ -66,7 +68,8 @@ export async function runRegister(address: string, opts: RegisterCliOptions, dep
       : await gatherRegisterFacts({ net: netKey, credential: key.credential, dustKey: dust.payload, now: Math.floor(deps.now().getTime() / 1000), koios });
     const evaluate = deps.evaluate ?? koiosEvaluator(koios);
 
-    const d = await decideRegister(facts, { ttlHours, additionalUtxos: deps.simulated?.utxos }, evaluate);
+    const rotate = opts.rotate !== false;
+    const d = await decideRegister(facts, { ttlHours, rotate, additionalUtxos: deps.simulated?.utxos }, evaluate);
     if (d.kind === 'refused') {
       deps.error(`REGISTER REFUSED: ${d.reason}`);
       return 2;
@@ -77,7 +80,7 @@ export async function runRegister(address: string, opts: RegisterCliOptions, dep
       return 1;
     }
 
-    const summary = registerSummaryOf(facts, d.built, d.result.register, d.evaluated, { now: deps.now(), simulated: deps.simulated?.note });
+    const summary = registerSummaryOf(facts, d.built, d.result.register, d.evaluated, { now: deps.now(), simulated: deps.simulated?.note, rotate });
     const text = registerSummaryText(summary, { prefix: basename(prefix), cbor: basename(files.cbor), envelope: basename(files.envelope) });
     deps.writeFile(files.cbor, `${toHex(d.built.tx)}\n`);
     deps.writeFile(files.envelope, textEnvelope('Unwitnessed Tx ConwayEra', d.built.tx));

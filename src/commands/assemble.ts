@@ -209,6 +209,8 @@ async function assembleRegister(tx: Uint8Array, txId: string, summary: RegisterS
     dustKey: summary.dustKey,
     utxos: new Map(registerSummaryUtxos(summary).map((u) => [refOf(u), u])),
     tipSlot: p.tipSlot,
+    // Summaries from before rotation have no field: those registrations never rotated.
+    rotate: summary.rotate ?? false,
   });
   if (check.failures.length || !check.register) throw new Refused(`the transaction fails register's checks:\n${check.failures.map((f) => `  - ${f}`).join('\n')}`);
   const reg = check.register;

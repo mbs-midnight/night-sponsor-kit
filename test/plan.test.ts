@@ -113,6 +113,8 @@ describe('plan, sized by daily burn', () => {
     const codes = p.warnings.map((w) => w.code);
     expect(codes).toEqual(expect.arrayContaining(['splitSoon', 'perUtxoCoinMeasured', 'readyMeaning', 'doNotRegisterTwice']));
     expect(p.warnings.find((w) => w.code === 'splitSoon')?.message).toMatch(/decay/);
+    expect(p.warnings.find((w) => w.code === 'splitSoon')?.message).toMatch(/`register` puts it back at the same addresses/);
+    expect(p.timeline.find((s) => s.step === 2)?.name).toBe('Register once with `night-sponsor-kit register` (or in the cNgD DApp)');
     expect(p.warnings.find((w) => w.code === 'readyMeaning')?.message).toMatch(/wallet SDK 2\.x with an indexer on 4\.4\.101/);
     expect(p.warnings.find((w) => w.code === 'perUtxoCoinMeasured')?.message).toMatch(/measured on Preview on 2026-12-13.*not on Mainnet/);
   });

@@ -176,6 +176,13 @@ export function baseKeyParts(addr: string): AddressParts {
   return { kind: 'base-key', networkId, payment: hex(d.bytes.slice(1, 29)), stake: hex(d.bytes.slice(29, 57)) };
 }
 
+/** The stake key hash of a base address whose payment part is a script (header type 1), else undefined. */
+export function scriptPaymentStakeOf(addr: string): string | undefined {
+  const d = bech32Decode(addr);
+  if (!d || d.encoding !== 'bech32' || !/^addr(_test)?$/.test(d.hrp) || d.bytes.length !== 57 || d.bytes[0] >> 4 !== 1) return undefined;
+  return hex(d.bytes.slice(29, 57));
+}
+
 /** A base address (key payment, key stake) from its parts. */
 export function baseAddressOf(net: NetworkConfig, payment: string, stake: string): string {
   return bech32Encode(net.addrHrp, Buffer.from(`0${net.cardanoNetworkId}${payment}${stake}`, 'hex'));

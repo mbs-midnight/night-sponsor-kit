@@ -31,11 +31,11 @@ const stake = newKey();
 const stranger = newKey();
 const utxo: StakeUtxo = { tx: 'c1'.repeat(32), ix: 0, address: baseAddressOf(net, pay.hash, stake.hash), lovelace: 10_000_000n, assets: [], time: 1_797_000_000, referenceScript: false };
 const facts: RegisterFacts = { net: 'preprod', now: rec.tip.block_time, stake: 'stake_test1-synthetic', credential: stake.hash, dustKey: DUST, live: [], history: [], sharedWith: [], utxos: [utxo], params: PARAMS };
-const d = await decideRegister(facts, { ttlHours: 24 }, async () => [{ purpose: 'mint', index: 0, mem: 80_108n, steps: 28_929_016n }]);
+const d = await decideRegister(facts, { ttlHours: 24, rotate: true }, async () => [{ purpose: 'mint', index: 0, mem: 80_108n, steps: 28_929_016n }]);
 if (d.kind !== 'built') throw new Error('fixture registration not built');
 const tx = d.built.tx;
 const txId = d.result.register.txId;
-const summary = registerSummaryOf(facts, d.built, d.result.register, d.evaluated, { now: NOW });
+const summary = registerSummaryOf(facts, d.built, d.result.register, d.evaluated, { now: NOW, rotate: true });
 
 const vkey = (k: Key, id = txId): CSL.Vkeywitness => CSL.make_vkey_witness(CSL.TransactionHash.from_hex(id), k.priv);
 function cip30(...ws: CSL.Vkeywitness[]): string {
@@ -215,11 +215,45 @@ describe('assemble a registration', () => {
   });
 
   it('refuses a transaction that is not the one the summary describes', async () => {
-    const other = await decideRegister({ ...facts, dustKey: `73${'55'.repeat(32)}` }, { ttlHours: 24 }, async () => [{ purpose: 'mint', index: 0, mem: 80_108n, steps: 28_929_016n }]);
+    const other = await decideRegister({ ...facts, dustKey: `73${'55'.repeat(32)}` }, { ttlHours: 24, rotate: true }, async () => [{ purpose: 'mint', index: 0, mem: 80_108n, steps: 28_929_016n }]);
     if (other.kind !== 'built') throw new Error('not built');
     const r = await run({ 'register.cbor.hex': toHex(other.built.tx), 'w.hex': cip30(vkey(pay), vkey(stake)) }, 'register.cbor.hex', ['w.hex']);
     expect(r.code).toBe(2);
     expect(r.err).toMatch(/is not the transaction the summary describes/);
     expect(r.written.size).toBe(0);
+  });
+});
+
+describe('assemble a rotating registration (decision 1)', () => {
+  const pay2 = newKey();
+  const cnightAt2: StakeUtxo = { tx: 'c2'.repeat(32), ix: 1, address: baseAddressOf(net, pay2.hash, stake.hash), lovelace: 1_500_000n, assets: [{ policy: net.cnightPolicy, name: net.cnightAssetName, quantity: 250_000_000n }], time: 1_797_000_000, referenceScript: false };
+  const rf: RegisterFacts = { ...facts, utxos: [utxo, cnightAt2] };
+
+  it('needs the payment key that spends the cNIGHT too, and re-checks the rotation from the summary', async () => {
+    const rd = await decideRegister(rf, { ttlHours: 24, rotate: true }, async () => [{ purpose: 'mint', index: 0, mem: 80_108n, steps: 28_929_016n }]);
+    if (rd.kind !== 'built') throw new Error('not built');
+    const rid = rd.result.register.txId;
+    const rs = registerSummaryOf(rf, rd.built, rd.result.register, rd.evaluated, { now: NOW, rotate: true });
+    expect(rs.rotated).toEqual([`${cnightAt2.tx}#1`]);
+    expect(rs.outputs).toHaveLength(3);
+    const files = { 'register.cbor.hex': toHex(rd.built.tx) };
+    const missing = await run({ ...files, 'w.hex': cip30(vkey(pay, rid), vkey(stake, rid)) }, 'register.cbor.hex', ['w.hex'], { summary: rs });
+    expect(missing.code).toBe(2);
+    expect(missing.err).toMatch(new RegExp(`payment key\\(s\\) ${pay2.hash}`));
+    const ok = await run({ ...files, 'w.hex': cip30(vkey(pay, rid), vkey(pay2, rid), vkey(stake, rid)) }, 'register.cbor.hex', ['w.hex'], { summary: rs });
+    expect(ok.err).toBe('');
+    expect(ok.code).toBe(0);
+    expect(ok.out).toMatch(/2 payment-key and 1 stake-key signature/);
+    // The summary edited to say --no-rotate: the rotated transaction fails that check.
+    const edited = await run({ ...files, 'w.hex': cip30(vkey(pay, rid), vkey(pay2, rid), vkey(stake, rid)) }, 'register.cbor.hex', ['w.hex'], { summary: { ...rs, rotate: false } });
+    expect(edited.code).toBe(2);
+    expect(edited.err).toMatch(/built with --no-rotate/);
+  });
+
+  it('a summary written before rotation existed (no rotate field) is checked as not rotating', async () => {
+    const { rotate: _r, rotated: _x, ...old } = summary;
+    const r = await run({ 'w.hex': cip30(vkey(pay), vkey(stake)) }, 'register.cbor.hex', ['w.hex'], { summary: old });
+    expect(r.err).toBe('');
+    expect(r.code).toBe(0);
   });
 });

@@ -10,17 +10,15 @@ import type { CardanoParams, PlutusParams } from './koios.js';
 import { MAPPING_SCRIPT } from './mapping-script.js';
 import type { ExUnits } from './ogmios.js';
 import { scriptDataHash, witnessEntry } from './plutus.js';
-import { CREATE_REDEEMER, REGISTRATION_LOVELACE, registrationOutputFor, signedSizeAndFee } from './register-tx.js';
+import { CREATE_REDEEMER, hasCnight, REGISTRATION_LOVELACE, registrationOutputFor, rotationGroups, signedSizeAndFee, sumAssets } from './register-tx.js';
 import { minAdaFor, validatorHash } from './sizing.js';
 import type { NetworkConfig } from '../networks.js';
 
 /** The most a registration's mint may declare: 10× the measured 80,108 mem and 28,929,016 steps (register-design.md §3). */
 export const UNITS_CEILING: ExUnits = { mem: 800_000n, steps: 300_000_000n };
 
-export const REGISTER_INVARIANTS = [
-  'exactly two outputs: #0 the mapping validator with exactly 1,586,080 lovelace, one auth token and the inline datum for this stake key and this DUST key; #1 the change, to a base address of this stake key whose payment key signs an input',
+const COMMON_INVARIANTS = [
   'mint is exactly +1 auth token (policy = the validator script hash, empty name), and nothing else',
-  'every input is at a base address of this stake key; ADA in = ADA out + fee; every token in comes back in the change',
   'the only required signer is this stake key',
   'one ADA-only collateral UTXO at a signing payment key; total collateral = ⌈collateral % × fee⌉; the collateral return goes back to the same address',
   'the witness set holds only the mapping script (as 258([script]), as cardano-cli writes it) and one Mint redeemer Constr0[] within the execution-unit ceiling; the script data hash recomputes from them and the epoch cost model',
@@ -28,6 +26,22 @@ export const REGISTER_INVARIANTS = [
   'fee = the minimum for this body, its execution units and its signatures; fits the maximum transaction size and execution units; every output holds its min-ADA',
   'canonical CBOR (CIP-21), so hardware wallets can sign it',
 ] as const;
+
+const OUTPUTS_ROTATE = [
+  'outputs: #0 the mapping validator with exactly 1,586,080 lovelace, one auth token and the inline datum for this stake key and this DUST key; then one output per address that held cNIGHT, re-creating exactly the tokens of the cNIGHT UTXOs spent from that address, back to that same address (a base address of this stake key whose payment key signs); last, the change, to a base address of this stake key whose payment key signs an input',
+  'every cNIGHT UTXO at the stake key is spent and re-created after the registration, in this transaction; every input is at a base address of this stake key; ADA in = ADA out + fee; every token in comes back in the re-created cNIGHT outputs or the change, and the change carries no cNIGHT',
+] as const;
+const OUTPUTS_NO_ROTATE = [
+  'exactly two outputs: #0 the mapping validator with exactly 1,586,080 lovelace, one auth token and the inline datum for this stake key and this DUST key; #1 the change, to a base address of this stake key whose payment key signs an input',
+  'no cNIGHT is spent (--no-rotate); every input is at a base address of this stake key; ADA in = ADA out + fee; every token in comes back in the change',
+] as const;
+
+/** The invariants checked, as the summary lists them. */
+export function registerInvariants(rotate: boolean): string[] {
+  return [...(rotate ? OUTPUTS_ROTATE : OUTPUTS_NO_ROTATE), ...COMMON_INVARIANTS];
+}
+/** The default (rotating) list. */
+export const REGISTER_INVARIANTS = registerInvariants(true);
 
 /** Body keys a registration uses: inputs, outputs, fee, TTL, mint, script data hash, collateral, required signers, collateral return, total collateral. */
 const ALLOWED_BODY_KEYS = new Set([0, 1, 2, 3, 9, 11, 13, 14, 16, 17]);
@@ -46,6 +60,8 @@ export interface RegisterContext {
   utxos: Map<string, StakeUtxo>;
   /** The chain tip's slot when built; the TTL must be later. */
   tipSlot?: number;
+  /** Built to re-create every cNIGHT UTXO (the default), or with --no-rotate. */
+  rotate: boolean;
 }
 
 export interface CheckedRegister {
@@ -103,7 +119,7 @@ export function checkRegister(tx: Uint8Array, ctx: RegisterContext): RegisterRes
   const fail = (m: string): void => {
     failures.push(m);
   };
-  const checked = [...REGISTER_INVARIANTS];
+  const checked = registerInvariants(ctx.rotate);
   const { net, params } = ctx;
   const plutus = params.plutus;
   const policy = validatorHash(net);
@@ -167,7 +183,23 @@ export function checkRegister(tx: Uint8Array, ctx: RegisterContext): RegisterRes
     if (outputs[i].lovelace < min) fail(`output ${i} holds ${outputs[i].lovelace} lovelace, below its min-ADA of ${min}`);
     if (o.amount().to_bytes().length > params.maxValSize) fail(`output ${i}'s value exceeds the maximum value size`);
   }
-  if (outs.len() !== 2) fail(`it has ${outs.len()} outputs, not exactly two (the registration and the change)`);
+  // Rotation: which cNIGHT inputs, grouped by address, the outputs after #0 must re-create.
+  const cnightIn = inputs.filter((u) => hasCnight(net, u));
+  if (ctx.rotate) {
+    for (const u of ctx.utxos.values()) {
+      if (hasCnight(net, u) && !seen.has(refOf(u))) fail(`cNIGHT UTXO ${refOf(u)} is not spent: rotating, every cNIGHT UTXO at the stake key is re-created after the registration`);
+    }
+  } else if (cnightIn.length) {
+    fail(`${cnightIn.length} input(s) carry cNIGHT (${cnightIn.map(refOf).join(', ')}), but this registration was built with --no-rotate`);
+  }
+  const groups = ctx.rotate ? rotationGroups(net, cnightIn) : [];
+  const want = 2 + groups.length;
+  if (outs.len() !== want) {
+    fail(groups.length
+      ? `it has ${outs.len()} outputs, not exactly ${want} (the registration, ${groups.length} re-created cNIGHT output(s), the change)`
+      : `it has ${outs.len()} outputs, not exactly two (the registration and the change)`);
+  }
+  const changeIx = outs.len() - 1;
   if (outs.len() >= 1) {
     const reg = outs.get(0);
     const expected = registrationOutputFor(net, ctx.credential, ctx.dustKey, REGISTRATION_LOVELACE).output;
@@ -180,16 +212,34 @@ export function checkRegister(tx: Uint8Array, ctx: RegisterContext): RegisterRes
     else if (datum.to_hex() !== expected.plutus_data()?.to_hex()) fail(`output 0's datum is not the registration for stake key ${ctx.credential} and this DUST key`);
     if (reg.to_hex() !== expected.to_hex()) fail('output 0 is not encoded as the registration output');
   }
-  if (outs.len() >= 2) {
-    const ch = outs.get(1);
-    const p = baseKeyParts(outputs[1].address);
-    if (p.kind !== 'base-key') fail(`output 1 pays ${outputs[1].address}, which is ${p.error}`);
+  const keyed = (i: number, what: string): void => {
+    const p = baseKeyParts(outputs[i].address);
+    if (p.kind !== 'base-key') fail(`output ${i} (${what}) pays ${outputs[i].address}, which is ${p.error}`);
     else {
-      if (p.networkId !== net.cardanoNetworkId) fail('output 1 is for another network');
-      if (p.stake !== ctx.credential) fail(`output 1 pays ${outputs[1].address}, whose stake key is not this one`);
-      if (!payKeys.has(p.payment)) fail(`output 1 pays ${outputs[1].address}, whose payment key signs none of the inputs`);
+      if (p.networkId !== net.cardanoNetworkId) fail(`output ${i} (${what}) is for another network`);
+      if (p.stake !== ctx.credential) fail(`output ${i} (${what}) pays ${outputs[i].address}, whose stake key is not this one`);
+      if (!payKeys.has(p.payment)) fail(`output ${i} (${what}) pays ${outputs[i].address}, whose payment key signs none of the inputs`);
     }
-    if (ch.has_plutus_data() || ch.has_data_hash()) fail('output 1 carries a datum');
+    const o = outs.get(i);
+    if (o.has_plutus_data() || o.has_data_hash()) fail(`output ${i} (${what}) carries a datum`);
+  };
+  const assetKey = (a: Asset): string => `${a.policy}.${a.name}`;
+  const sameAssets = (x: Asset[], y: Asset[]): boolean => {
+    const m = new Map<string, bigint>();
+    for (const a of x) m.set(assetKey(a), (m.get(assetKey(a)) ?? 0n) + a.quantity);
+    for (const a of y) m.set(assetKey(a), (m.get(assetKey(a)) ?? 0n) - a.quantity);
+    return [...m.values()].every((v) => v === 0n);
+  };
+  groups.forEach((g, j) => {
+    const i = 1 + j;
+    if (i >= changeIx) return;
+    keyed(i, 're-created cNIGHT');
+    if (outputs[i].address !== g.address) fail(`output ${i} re-creates cNIGHT at ${outputs[i].address}, not back at ${g.address}, where ${g.from.map(refOf).join(', ')} held it`);
+    if (!sameAssets(outputs[i].assets, sumAssets(g.from))) fail(`output ${i} does not carry exactly the tokens of ${g.from.map(refOf).join(', ')} (cNIGHT out must equal cNIGHT in, per address)`);
+  });
+  if (outs.len() >= 2) {
+    keyed(changeIx, 'change');
+    if (ctx.rotate && hasCnight(net, outputs[changeIx])) fail(`the change (output ${changeIx}) carries cNIGHT: rotating, all cNIGHT goes back in the re-created outputs`);
   }
 
   // Mint: exactly +1 of the validator policy, empty name.
@@ -206,10 +256,10 @@ export function checkRegister(tx: Uint8Array, ctx: RegisterContext): RegisterRes
   if (inLovelace !== outLovelace + fee) fail(`ADA in (${inLovelace}) ≠ ADA out (${outLovelace}) + fee (${fee})`);
   const bag = new Map<string, bigint>();
   for (const u of inputs) for (const x of u.assets) bag.set(`${x.policy}.${x.name}`, (bag.get(`${x.policy}.${x.name}`) ?? 0n) + x.quantity);
-  const changeBag = new Map<string, bigint>();
-  for (const x of outputs[1]?.assets ?? []) changeBag.set(`${x.policy}.${x.name}`, (changeBag.get(`${x.policy}.${x.name}`) ?? 0n) + x.quantity);
-  for (const k of new Set([...bag.keys(), ...changeBag.keys()])) {
-    if ((bag.get(k) ?? 0n) !== (changeBag.get(k) ?? 0n)) fail(`token ${k}: ${bag.get(k) ?? 0n} in, ${changeBag.get(k) ?? 0n} in the change`);
+  const outBag = new Map<string, bigint>();
+  for (const o of outputs.slice(1)) for (const x of o.assets) outBag.set(`${x.policy}.${x.name}`, (outBag.get(`${x.policy}.${x.name}`) ?? 0n) + x.quantity);
+  for (const k of new Set([...bag.keys(), ...outBag.keys()])) {
+    if ((bag.get(k) ?? 0n) !== (outBag.get(k) ?? 0n)) fail(`token ${k}: ${bag.get(k) ?? 0n} in, ${outBag.get(k) ?? 0n} out${ctx.rotate ? ' (re-created cNIGHT outputs and change)' : ' in the change'}`);
   }
 
   // Required signers: this stake key only.
