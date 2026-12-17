@@ -576,11 +576,31 @@ hash, the summary and `assemble`.
      - the indexer says registered = true, rate 0, nightBalance 0, and its status UTXO is
        the registration;
      - one registration listed, valid.
-   - **Reading:** Midnight accepts the 32-byte key but sees no NIGHT behind it. The UTXO is
-     at a base address with header type 1 (a script payment credential with a key stake
-     credential). The other 23 generating short keys show the key length isn't the cause on
-     its own. Whether script-payment addresses count is not yet established. Key B's
-     preprod activation tests a 32-byte key at a plain key address.
+   - **Cause (midnight-node `node-2.1.101`), found 2026-12-17: timing, not key length or
+     address type.**
+     - **Midnight counts a cNIGHT UTXO only if the key is registered when the UTXO is
+       created.** `pallets/cnight-observation/src/lib.rs` lines 791–801: `handle_create`
+       looks the owner up with `get_registration` and drops the UTXO ("No valid dust
+       registration") if there is none. `handle_registration` (lines 693–737) only records
+       the mapping; it doesn't go back to UTXOs that already exist. The current HEAD has the
+       same check (line 833).
+     - **Script-payment base addresses are counted.** The follower reads every cNIGHT output
+       (`primitives/mainchain-follower/src/db/queries/cnight_observation.rs` lines
+       137–186, no address filter). It keeps any base address and takes its stake credential
+       (`data_source/cnight_observation.rs` lines 646–651, `BaseAddress::from_address`, which
+       accepts all four base types). Only enterprise, pointer and reward addresses are
+       skipped.
+     - **The 24 short keys fit:** 20 generating keys have all their cNIGHT UTXOs created at or
+       after the registration, and 3 have a mix. The zero-rate key is the only one whose
+       cNIGHT UTXOs were all created before its registration.
+   - **Consequence for `register`, open:**
+     - `register` leaves the cNIGHT where it is (decision 1). A key whose cNIGHT already
+       exists will be registered and generate nothing until that cNIGHT moves.
+     - The DApp's registration transaction consolidates the cNIGHT (SPEC §3), and so creates
+       new UTXOs after the mapping. That is likely why DApp registrations generate at once.
+     - Keys A and B on preprod received their cNIGHT before registering, so they should
+       show as registered on Midnight with rate 0 until a split.
+     - Decision 1's "the cost is about 12 h of generation" is wrong.
 6. **Lock exactly 1,586,080 lovelace**, as the DApp does (§1a). `register` refuses if the
    ledger minimum for the output ever exceeds it, rather than silently locking more.
 7. **Order of work:** `register`; then `deregister --keep` (the one-transaction fix for a
