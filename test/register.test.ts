@@ -292,6 +292,14 @@ describe('invariants refuse a mutated transaction', () => {
       return txFromParts({ ...parts, witnessSet: concat(Uint8Array.of(0xa2, 0x05), witnessEntry(parts.witnessSet, 5)!, Uint8Array.of(0x07), scripts.to_bytes()) });
     })).toMatch(/script is not the mapping validator's/);
   });
+  it('the script list without its set tag (3 bytes smaller than the fee assumes for a cardano-cli re-encoding)', async () => {
+    expect(await failuresOf((tx) => {
+      const parts = txParts(tx);
+      const scripts = CSL.PlutusScripts.new();
+      scripts.add(CSL.PlutusScript.new_v3(Buffer.from(MAPPING_SCRIPT.preprod, 'hex')));
+      return txFromParts({ ...parts, witnessSet: concat(Uint8Array.of(0xa2, 0x05), witnessEntry(parts.witnessSet, 5)!, Uint8Array.of(0x07), scripts.to_bytes()) });
+    })).toMatch(/script entry \(7\) is not encoded as 258/);
+  });
   it('a key witness already in the unsigned set', async () => {
     expect(await failuresOf((tx) => {
       const parts = txParts(tx);

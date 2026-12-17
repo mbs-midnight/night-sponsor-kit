@@ -4,7 +4,7 @@
 // offline, against the inputs the summary recorded. register-design.md §5.
 import * as CSL from '@emurgo/cardano-serialization-lib-nodejs';
 import { baseKeyParts } from './address.js';
-import { canonicalIssues, decodeAll, txParts, type TxParts } from './cbor.js';
+import { canonicalIssues, concat, decodeAll, encodeHead, fromHex, txParts, type TxParts } from './cbor.js';
 import { refOf, type Asset, type StakeUtxo } from './invariants.js';
 import type { CardanoParams, PlutusParams } from './koios.js';
 import { MAPPING_SCRIPT } from './mapping-script.js';
@@ -23,7 +23,7 @@ export const REGISTER_INVARIANTS = [
   'every input is at a base address of this stake key; ADA in = ADA out + fee; every token in comes back in the change',
   'the only required signer is this stake key',
   'one ADA-only collateral UTXO at a signing payment key; total collateral = ⌈collateral % × fee⌉; the collateral return goes back to the same address',
-  'the witness set holds only the mapping script and one Mint redeemer Constr0[] within the execution-unit ceiling; the script data hash recomputes from them and the epoch cost model',
+  'the witness set holds only the mapping script (as 258([script]), as cardano-cli writes it) and one Mint redeemer Constr0[] within the execution-unit ceiling; the script data hash recomputes from them and the epoch cost model',
   'no certificates, withdrawals, metadata, reference inputs, votes, proposals, donations or validity start; a TTL after the tip',
   'fee = the minimum for this body, its execution units and its signatures; fits the maximum transaction size and execution units; every output holds its min-ADA',
   'canonical CBOR (CIP-21), so hardware wallets can sign it',
@@ -250,6 +250,10 @@ export function checkRegister(tx: Uint8Array, ctx: RegisterContext): RegisterRes
   const wsKeys: number[] = [];
   for (let i = 0; i < wsRoot.children.length; i += 2) wsKeys.push(Number(wsRoot.children[i].arg));
   if (wsKeys.join(',') !== '5,7') fail(`the witness set has entries [${wsKeys.join(', ')}], not exactly the redeemers (5) and the PlutusV3 script (7)`);
+  const scriptEntry = witnessEntry(parts.witnessSet, 7);
+  const script = fromHex(MAPPING_SCRIPT[net.key]);
+  const expectedEntry = concat(Uint8Array.of(0xd9, 0x01, 0x02, 0x81), encodeHead(2, script.length), script);
+  if (scriptEntry && Buffer.compare(Buffer.from(scriptEntry), Buffer.from(expectedEntry)) !== 0) fail('the script entry (7) is not encoded as 258([the mapping script]), the form the fee was computed for');
   const scripts = ws.plutus_scripts();
   if (!scripts || scripts.len() !== 1) fail(`the witness set holds ${scripts?.len() ?? 0} Plutus scripts, not exactly one`);
   else {

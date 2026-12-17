@@ -164,8 +164,11 @@ export function buildRegister(i: RegisterInput): BuiltRegister {
       scripts.add(script);
       const redeemers = CSL.Redeemers.new();
       redeemers.add(CSL.Redeemer.new(CSL.RedeemerTag.new_mint(), big(0n), CSL.PlutusData.from_hex(CREATE_REDEEMER), CSL.ExUnits.new(big(i.units.mem), big(i.units.steps))));
-      // {5: redeemers, 7: [script]}, written by hand so the keys stay in canonical order.
-      const wsBytes = concat(Uint8Array.of(0xa2, 0x05), redeemers.to_bytes(), Uint8Array.of(0x07), scripts.to_bytes());
+      // {5: redeemers, 7: 258([script])}, written by hand so the keys stay in canonical order.
+      // The script list carries the Conway set tag 258, as the DApp's registrations and
+      // cardano-cli's `transaction sign` write it: a signer that re-encodes the witness set
+      // that way then produces the size the fee was computed for (3 bytes, 132 lovelace).
+      const wsBytes = concat(Uint8Array.of(0xa2, 0x05), redeemers.to_bytes(), Uint8Array.of(0x07, 0xd9, 0x01, 0x02), scripts.to_bytes());
       body.set_script_data_hash(CSL.ScriptDataHash.from_hex(scriptDataHash(wsBytes, plutus.costModelV3)));
       return txFromParts({ body: body.to_bytes(), witnessSet: wsBytes, isValid: true, auxiliary: undefined });
     };
