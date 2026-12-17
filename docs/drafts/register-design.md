@@ -530,8 +530,11 @@ hash, the summary and `assemble`.
    - The node takes any length up to 33 (`DustPublicKeyBytes(BoundedVec<u8, ConstU32<33>>)`,
      `primitives/cnight-observation/src/lib.rs` line 87) and hands the bytes to the ledger.
    - Key B's preprod run uses a 32-byte DUST address, so it covers short keys end to end.
-     Before the first real build, 5 of the mainnet 32-byte registrations are checked on the
-     indexer (`e2e/short-keys-select.ts`, `e2e/short-keys-check.ts`).
+   - **Must pass before PR #8 merges (deferred 2026-12-17; not needed for key A, 33 bytes):**
+     5 mainnet registrations with well-formed 32-byte keys, each its key's only live
+     registration and holding cNIGHT, all generating on the indexer
+     (`e2e/short-keys-select.ts`, then `e2e/short-keys-check.ts` with a mainnet
+     `INDEXER_AUTH_HEADER` from `.env.mainnet`).
 6. **Lock exactly 1,586,080 lovelace**, as the DApp does (§1a). `register` refuses if the
    ledger minimum for the output ever exceeds it, rather than silently locking more.
 7. **Order of work:** `register`; then `deregister --keep` (the one-transaction fix for a
