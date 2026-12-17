@@ -80,13 +80,13 @@ describe('wording', () => {
     facts.history = undefined;
     const line = verdictLine(report(facts).lines);
     expect(line).toContain(`night-sponsor-kit register ${facts.stake} --dust <your DUST address> --network ${facts.net}`);
-    expect(line).toMatch(/or register in the cNgD DApp instead/);
+    expect(line).toMatch(/re-creates your cNIGHT in it so Midnight counts it \(or register in the cNgD DApp instead\)/);
     const main = report({ ...facts, net: 'mainnet' });
     expect(verdictLine(main.lines)).not.toMatch(/--network/);
   });
 
   it('a removed registration suggests register, or the DApp', () => {
-    expect(verdictLine(run('registration-removed').lines)).toMatch(/register once with `night-sponsor-kit register` \(or in the cNgD DApp\)/);
+    expect(verdictLine(run('registration-removed').lines)).toMatch(/register once with `night-sponsor-kit register`, which re-creates your cNIGHT in the registration transaction so Midnight counts it \(or in the cNgD DApp, which moves it too\)/);
   });
 
   it('SPLIT next warns about decay', () => {

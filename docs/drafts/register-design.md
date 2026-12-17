@@ -567,6 +567,12 @@ hash, the summary and `assemble`.
      summary without `rotate`, from before this change, is checked as not rotating).
    - **`--no-rotate`:** two outputs, no cNIGHT input at all; the summary warns that existing
      cNIGHT generates nothing until it moves (run split).
+   - **Size limit** (measured with the builder on preprod parameters, 16,384 bytes): 343
+     cNIGHT UTXOs at one address (about 36 bytes each), 51 when each is at its own address
+     (each also needs an output and a signature). Over it, `register` refuses and says:
+     `--no-rotate`, then `split` once the registration is active.
+   - **`assemble`'s online re-check** also reads the key's cNIGHT UTXOs and refuses one the
+     summary didn't rotate (received after `register` ran): run `register` again.
    - **Still open:** a preprod measurement with key C (cNIGHT held before registering,
      rotated by `register`), to confirm it counts from the registration's block.
    - `register --split plan.json` (rotate straight into the plan's layout) may come later.
