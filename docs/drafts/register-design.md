@@ -121,7 +121,7 @@ connected. If it says 'not registered', run `night-sponsor-kit check`; do not re
 | Body field | Value | Differs from the DApp |
 |---|---|---|
 | 0 inputs | ADA-only UTXOs at base addresses with this stake key, largest first, until the lock, fee and change are covered. A cNIGHT UTXO only if there is no other way; its cNIGHT returns in the change (and counts, by the ordering above). | No rotation by default (see §10, decision 1) |
-| 1 outputs | **#0** the registration: validator address; **exactly 1,586,080 lovelace**, the DApp's `LOVELACE_FOR_REGISTRATION` (refused if the ledger minimum ever rises above it), plus 1 auth token; inline datum `d8799f d8799f 581c <stake key hash> ff 5821 <33-byte DUST key> ff`, 73 bytes. **#1** the change, to the address of the largest input. | Same amount as the DApp (§10, decision 6; §1a). Registration output kept first. |
+| 1 outputs | **#0** the registration: validator address; **exactly 1,586,080 lovelace**, the DApp's `LOVELACE_FOR_REGISTRATION` (refused if the ledger minimum ever rises above it), plus 1 auth token; inline datum `d8799f d8799f 581c <stake key hash> ff 5821 <33-byte DUST key> ff`, 73 bytes. **#1** the change, to the collateral UTXO's address (the largest ADA-only UTXO, which is always also an input). | Same amount as the DApp (§10, decision 6; §1a). Registration output kept first. |
 | 2 fee | The minimum for the signed size plus execution units: about 0.33 ADA (`44 × ≈3,900 + 155,381 + 6,709`; the first build in §11 gives the real figure) | — |
 | 3 TTL | Tip + `--ttl-hours`, **default 24 h**, as for `split` | The DApp sets none. `assemble`'s online re-check covers a duplicate that appears meanwhile (§4, §6). |
 | 9 mint | `{7e69…: {"": 1}}` | — |
@@ -133,7 +133,11 @@ connected. If it says 'not registered', run `night-sponsor-kit check`; do not re
 
 Witness set as written, before signing:
 - the PlutusV3 script (key 7), its bytes vendored from `deployed-scripts/<network>/plutus.json`
-  and checked by a test against the validator address;
+  and checked by a test against the validator address. The list carries the Conway set tag
+  258 (`d90102 81 …`), as in the DApp's registrations and as `cardano-cli transaction sign`
+  writes it. The first build left the tag out: a transaction signed with `cardano-cli
+  transaction sign` directly then came out 3 bytes larger than the fee assumed, 132 lovelace
+  short. The invariants now pin the exact bytes of key 7;
 - the redeemer (key 5): `Mint`, index 0, `Constr0[]`, with the execution units from §3;
 - no key witnesses yet.
 
@@ -211,8 +215,9 @@ Alternatives considered:
    - wrong network (`mn_dust` for mainnet, `mn_dust_preprod` for preprod, `mn_dust_preview`
      for preview, through `dustPayloadOf`);
    - not bech32m, or a shielded or unshielded Midnight address;
-   - a payload that isn't **exactly 33 bytes**. The validator and node accept ≤ 33, but
-     every DApp registration carries 33.
+   - a payload that isn't **exactly 33 bytes** (decision 5). The validator and node accept
+     ≤ 33. **Open, found 2026-12-16 (§10, decision 5):** about 0.8 % of genuine Midnight
+     wallets have a shorter DUST payload, so this rule refuses them.
 5. **`--network` doesn't match the address** (testnets share network id 0; `networkForKey`).
 6. **Not enough ADA:**
    - no ADA-only UTXO for collateral;
@@ -341,6 +346,20 @@ the usual case.
 - The summary JSON gets `kind: 'night-sponsor-kit register'`, so `assemble` knows which
   checks to run.
 
+**Built (2026-12-16):** as above. In addition, it refuses an expired transaction, and a
+registration that is already on chain ("do not submit it again"). It also refuses a
+simulated dry build, except with a hidden flag the e2e script uses. A wallet may return the
+whole signed transaction; its script and redeemer are ignored and the kit's own bytes kept.
+
+**Signing dry run** (`e2e/register-sign-dry.sh`, offline):
+- `cardano-cli` in Docker, with `--network none` and key A mounted read-only, wrote the
+  payment and stake witnesses for the simulated build, using the summary's commands.
+- `assemble --offline` merged them.
+- The transaction id was unchanged; `cardano-cli transaction txid` agrees for the unsigned,
+  the assembled and the `cardano-cli`-signed versions.
+- The witness set is `{0: [stake, payment], 5, 7}`, with 5 and 7 byte for byte as built.
+- Both signed versions are 3,911 bytes, the size the fee covers.
+
 ## 7. Test plan
 
 Preview is gone (since 2026-12-15), so this runs on **preprod**:
@@ -403,18 +422,17 @@ same container. Nothing reads the `.skey` files except `cardano-cli transaction 
    - the generation rate within 1 % of the plan.
 8. Try `register` again on key A. It must refuse.
 
-**Key B: SPEC §9 item 9:**
-1. Key B also comes from `e2e/preprod-keys.sh`, funded the same way.
-2. `register`, signed with `cardano-cli` like key A.
+**Key B: SPEC §9 item 9, and the CIP-30 path:**
+1. Key B is a fresh browser wallet on preprod that you create and fund. Its keys never
+   leave the wallet. (The `cardano-cli` key B from `e2e/preprod-keys.sh` was dropped.)
+2. `register`, signed in the wallet with `api.signTx(…, true)`; `assemble` the witness set
+   it returns; submit with `api.submitTx`.
 3. As soon as the registration is in a Cardano block (Koios shows it), run
    `split --allow-before-active`.
 4. Record whether every split UTXO counts, and from when.
 
    Both transactions are on Cardano before Midnight applies the registration. This settles
    the open question behind `--allow-before-active` with a kit-made registration.
-
-**CIP-30, if you want that path covered:** a wallet you provide (for example a fresh Lace
-on preprod) signs a `register` built for it with `api.signTx(…, true)`.
 
 **Hardware wallet, if one is available:** key A's flow, with `cardano-hw-cli` and both
 `.hwsfile` files. Record which screens the device shows, against §5.
@@ -498,7 +516,19 @@ hash, the summary and `assemble`.
 3. **`assemble` re-checks online by default**; `--offline` skips it, with a warning.
 4. **Default TTL 24 h**, as for `split`. The `assemble` re-check covers duplicates; 2 h would
    break custodian approval flows.
-5. **The DUST key must be exactly 33 bytes.**
+5. **The DUST key must be exactly 33 bytes.** *Reopened 2026-12-16, pending your decision.*
+   The DUST address payload is the ledger's SCALE-compact encoding of the DUST public key:
+   a length byte (`(b >> 2) + 4` bytes follow), then the key little-endian with leading
+   zero bytes trimmed. Short keys are not rare:
+   - 4,000 random wallets (Wallet SDK 2.0.1, offline): 3,969 had 33 bytes, 30 had 32,
+     and 1 had 31.
+   - Mainnet, live: 4,576 have 33 bytes and 37 have well-formed 32-byte keys; another 12
+     are malformed (9 of 32 bytes without a valid prefix, 3 of 16 bytes). On preprod,
+     58 have 33 bytes and 2 have 32 bytes without a valid prefix.
+   - The node takes any length up to 33 (`DustPublicKeyBytes(BoundedVec<u8, ConstU32<33>>)`,
+     `primitives/cnight-observation/src/lib.rs` line 87) and hands the bytes to the ledger.
+   - Proposed rule: accept a payload of at most 33 bytes whose first byte is a
+     well-formed length prefix that matches its length, and refuse the rest.
 6. **Lock exactly 1,586,080 lovelace**, as the DApp does (§1a). `register` refuses if the
    ledger minimum for the output ever exceeds it, rather than silently locking more.
 7. **Order of work:** `register`; then `deregister --keep` (the one-transaction fix for a
