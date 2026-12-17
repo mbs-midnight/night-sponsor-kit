@@ -384,6 +384,23 @@ only); `assemble`; one Koios `/submittx`.
   2026-12-18 03:29:58Z. The watch should then show key A generating (RAMPING) without
   passing through SPLIT next.
 
+**Real preprod run, key C: rotation (2026-12-17).** A fresh 1AM account funded with tADA and
+1,000 tcNIGHT (one UTXO, 15:49:30Z) before any registration; `register` (rotating, the default)
+to DUST address C (33-byte key); `api.signTx(cbor, true)`; `assemble` with the online re-check
+(no live registration, and no cNIGHT outside the rotation); one Koios `/submittx`.
+- Transaction `4b675f6c584d6ff0fc5cdf55796b34a4c543b0a09169c32c6305b1f7d2afb3aa`, in block
+  5,540,435 (epoch 332, slot 141839960), **block time 2026-12-17 15:59:20Z**; 4,059 bytes, fee
+  0.341021 ADA.
+- Inputs: the 10,000 ADA collateral UTXO and the cNIGHT UTXO `5ddaa7d6…30a9#0`. Outputs: the
+  registration; `#1` 1,000 cNIGHT re-created at the same address; the change, no cNIGHT.
+- 1AM again returned both witnesses (payment `e0d3fc58…`, stake `01b3d763…`) from one
+  `signTx` call.
+- `check` afterwards: one live registration; the key's only cNIGHT UTXO is `4b675f6c…#1`, created
+  in the registration's own block.
+- **Expected, from the node source:** the registration is handled before the cNIGHT create in
+  the same transaction, so the 1,000 NIGHT counts from 15:59:20Z, visible no earlier than
+  2026-12-18 03:59:20Z, with no split. The watch follows key C until Midnight counts it.
+
 **Real preprod run, key B (2026-12-17):** a browser wallet (1AM, CIP-30), `register` to DUST
 address B (a 32-byte key: length byte `0x6f`, 31 key bytes), `api.signTx(cbor, true)` in the
 browser console, `assemble` on the returned witness set with its online re-check, then one Koios
