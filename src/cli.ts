@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// night-sponsor-kit: plan, check and split cNIGHT for a DUST sponsor. Never handles keys.
+// night-sponsor-kit: plan, check, register and split cNIGHT for a DUST sponsor. Never handles keys.
 import { Command, Option } from 'commander';
 import { realDeps, runPlan } from './commands/plan.js';
 import { readFileUtf8, runCheck } from './commands/check.js';
 import { runSplit } from './commands/split.js';
 import { runAssemble } from './commands/assemble.js';
+import { runRegister } from './commands/register.js';
 import { DEFAULT_ESTIMATOR_BASE } from './estimator/client.js';
 import { KIT_VERSION } from './plan/model.js';
 
@@ -38,6 +39,20 @@ program
   .addHelpText('after', '\nEnvironment: INDEXER_URL, INDEXER_AUTH_HEADER ("project_id: …" for Blockfrost on mainnet and preprod), INDEXER_WS_URL, KOIOS_URL, KOIOS_TOKEN.\nExit codes: 0 READY; 2 a finding or still waiting; 1 could not run.')
   .action(async (address: string, opts: { network?: string; plan?: string; dust?: string; cardanoOnly?: boolean; json?: string }) => {
     process.exitCode = await runCheck(address, opts, { ...realDeps(), readFile: readFileUtf8 });
+  });
+
+program
+  .command('register')
+  .description('Build an UNSIGNED cNgD registration (stake key → DUST address) that a custodian, cardano-cli or a hardware wallet can sign. Refuses if the key is already registered. Never asks for keys, never signs, never submits.')
+  .argument('<address>', 'the stake address (stake1…) or a base address carrying it (addr1q…)')
+  .requiredOption('--dust <address>', 'the DUST address to register (mn_dust1…, mn_dust_preprod1…)')
+  .option('--network <network>', 'mainnet, preprod or preview (testnet addresses need it; default: $NETWORK)')
+  .option('--ttl-hours <hours>', 'hours the transaction stays valid, for custodians who sign later', '24')
+  .option('--out <prefix>', 'output file prefix: <prefix>.cbor.hex, .tx.json, .summary.txt, .summary.json', 'register')
+  .option('--force', 'replace the output files if they exist')
+  .addHelpText('after', '\nReads Koios, and has the script evaluated by Ogmios through Koios (read-only). Environment: KOIOS_URL, KOIOS_TOKEN.\nExit codes: 0 written; 2 refused (the reason is printed); 1 could not run.')
+  .action(async (address: string, opts: { dust?: string; network?: string; ttlHours?: string; out?: string; force?: boolean }) => {
+    process.exitCode = await runRegister(address, opts, { ...realDeps(), readFile: readFileUtf8 });
   });
 
 program

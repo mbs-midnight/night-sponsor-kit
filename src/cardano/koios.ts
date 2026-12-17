@@ -40,11 +40,44 @@ export interface CardanoParams {
   maxValSize: number;
   keyDeposit: bigint;
   poolDeposit: bigint;
+  /** Plutus parameters, where the epoch has them (register needs them; split does not). */
+  plutus?: PlutusParams;
   source: string;
 }
 
-interface Tip { epoch_no: number; abs_slot: number; block_time: number }
-interface EpochParams {
+/** An exact rational, as the ledger keeps execution prices. */
+export interface Ratio { num: bigint; den: bigint }
+
+export interface PlutusParams {
+  priceMem: Ratio;
+  priceStep: Ratio;
+  collateralPercent: number;
+  maxCollateralInputs: number;
+  maxTxExMem: bigint;
+  maxTxExSteps: bigint;
+  /** The epoch's PlutusV3 cost model, in ledger order. */
+  costModelV3: number[];
+}
+
+/** A decimal number (as JSON gives it, e.g. 0.0577 or 7.21e-05) as an exact ratio. */
+export function ratioOf(v: number | string): Ratio {
+  const n = typeof v === 'number' ? v : Number(v);
+  if (!Number.isFinite(n) || n < 0) throw new RemoteError(`not a price: ${String(v)}`);
+  // toFixed(20) would expose float noise; the shortest round-trip form is what the ledger published.
+  const [mant, expPart] = String(typeof v === 'string' ? v : n).toLowerCase().split('e');
+  const exp = expPart ? Number(expPart) : 0;
+  const [int, frac = ''] = mant.split('.');
+  let num = BigInt(int + frac);
+  let den = 10n ** BigInt(frac.length);
+  if (exp > 0) num *= 10n ** BigInt(exp);
+  else if (exp < 0) den *= 10n ** BigInt(-exp);
+  const g = gcd(num, den);
+  return { num: num / g, den: den / g };
+}
+const gcd = (a: bigint, b: bigint): bigint => (b === 0n ? (a === 0n ? 1n : a) : gcd(b, a % b));
+
+export interface Tip { epoch_no: number; abs_slot: number; block_time: number }
+export interface EpochParams {
   epoch_no: number;
   min_fee_a: number | string;
   min_fee_b: number | string;
@@ -53,6 +86,28 @@ interface EpochParams {
   max_val_size: number | string;
   key_deposit: number | string;
   pool_deposit: number | string;
+  price_mem?: number | string | null;
+  price_step?: number | string | null;
+  collateral_percent?: number | string | null;
+  max_collateral_inputs?: number | string | null;
+  max_tx_ex_mem?: number | string | null;
+  max_tx_ex_steps?: number | string | null;
+  cost_models?: { PlutusV3?: number[] } | null;
+}
+
+function plutusOf(p: EpochParams): PlutusParams | undefined {
+  const v3 = p.cost_models?.PlutusV3;
+  if (p.price_mem == null || p.price_step == null || p.collateral_percent == null || p.max_collateral_inputs == null || p.max_tx_ex_mem == null || p.max_tx_ex_steps == null || !Array.isArray(v3) || !v3.length) return undefined;
+  if (!v3.every((x) => Number.isSafeInteger(x))) throw new RemoteError('Koios epoch_params has a PlutusV3 cost model that is not a list of integers');
+  return {
+    priceMem: ratioOf(p.price_mem),
+    priceStep: ratioOf(p.price_step),
+    collateralPercent: Number(p.collateral_percent),
+    maxCollateralInputs: Number(p.max_collateral_inputs),
+    maxTxExMem: BigInt(p.max_tx_ex_mem),
+    maxTxExSteps: BigInt(p.max_tx_ex_steps),
+    costModelV3: v3,
+  };
 }
 
 export async function cardanoParams(koios: KoiosClient): Promise<CardanoParams> {
@@ -60,6 +115,11 @@ export async function cardanoParams(koios: KoiosClient): Promise<CardanoParams> 
   if (!tip) throw new RemoteError('Koios returned no chain tip');
   const [p] = await koios.get<EpochParams[]>(`/epoch_params?_epoch_no=${tip.epoch_no}`);
   if (!p) throw new RemoteError(`Koios returned no protocol parameters for epoch ${tip.epoch_no}`);
+  return paramsFrom(tip, p, `koios:${koios.base}/epoch_params?_epoch_no=${p.epoch_no}`);
+}
+
+/** The parameters from Koios's /tip and /epoch_params answers (recorded copies replay through this too). */
+export function paramsFrom(tip: Tip, p: EpochParams, source: string): CardanoParams {
   const big = (v: number | string, name: string): bigint => {
     if (v === null || v === undefined || !/^\d+$/.test(String(v))) throw new RemoteError(`Koios epoch_params has no usable ${name}`);
     return BigInt(v);
@@ -75,6 +135,7 @@ export async function cardanoParams(koios: KoiosClient): Promise<CardanoParams> 
     maxValSize: Number(big(p.max_val_size, 'max_val_size')),
     keyDeposit: big(p.key_deposit, 'key_deposit'),
     poolDeposit: big(p.pool_deposit, 'pool_deposit'),
-    source: `koios:${koios.base}/epoch_params?_epoch_no=${p.epoch_no}`,
+    ...(plutusOf(p) ? { plutus: plutusOf(p) } : {}),
+    source,
   };
 }

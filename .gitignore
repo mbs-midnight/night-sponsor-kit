@@ -16,3 +16,6 @@ coverage/
 /e2e/raw/
 /e2e/out/
 /e2e/midnight/node_modules/
+
+# Throwaway preprod keys (register end-to-end); never committed
+/e2e/keys/

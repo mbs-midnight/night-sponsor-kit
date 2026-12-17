@@ -101,9 +101,37 @@ export function verifies(w: KeyWitness, txId: string): boolean {
   }
 }
 
-/** The witness set {0: 258([[vkey, sig], …])}, keys in byte order. */
-export function encodeWitnessSet(ws: KeyWitness[]): Uint8Array {
+/** The witness-set entry 0: 258([[vkey, sig], …]), keys in byte order. */
+function keyWitnessEntry(ws: KeyWitness[]): Uint8Array {
   const sorted = [...ws].sort((a, b) => Buffer.compare(Buffer.from(a.vkey), Buffer.from(b.vkey)));
   const items = sorted.map((w) => concat(Uint8Array.of(0x82), encodeHead(2, 32), w.vkey, encodeHead(2, 64), w.signature));
-  return concat(Uint8Array.of(0xa1, 0x00), Uint8Array.of(0xd9, 0x01, 0x02), encodeHead(4, items.length), ...items);
+  return concat(Uint8Array.of(0x00), Uint8Array.of(0xd9, 0x01, 0x02), encodeHead(4, items.length), ...items);
 }
+
+/** The witness set {0: 258([[vkey, sig], …])}, keys in byte order. */
+export function encodeWitnessSet(ws: KeyWitness[]): Uint8Array {
+  return concat(Uint8Array.of(0xa1), keyWitnessEntry(ws));
+}
+
+/**
+ * Adds key witnesses to a witness set that holds other things (register's
+ * script and redeemer), keeping every existing entry byte for byte: the script
+ * data hash in the body covers the redeemer bytes. Key 0 sorts first, so the
+ * result stays canonical.
+ */
+export function addKeyWitnesses(witnessSet: Uint8Array, ws: KeyWitness[]): Uint8Array {
+  const root = decodeAll(witnessSet);
+  if (root.major !== 5) throw new CborError('the witness set is not a CBOR map');
+  const entries: Uint8Array[] = [];
+  for (let i = 0; i < root.children.length; i += 2) {
+    const k = root.children[i];
+    if (k.major === 0 && k.arg === 0n) throw new CborError('the witness set already holds key witnesses');
+    entries.push(witnessSet.subarray(k.start, root.children[i + 1].end));
+  }
+  if (!ws.length) return Uint8Array.from(witnessSet);
+  return concat(encodeHead(5, entries.length + 1), keyWitnessEntry(ws), ...entries);
+}
+
+/** Placeholder witnesses of the real size, for fee estimates. */
+export const dummyWitnesses = (k: number): KeyWitness[] =>
+  Array.from({ length: k }, (_, i) => ({ vkey: new Uint8Array(32).fill(i + 1), signature: new Uint8Array(64), source: 'size estimate' }));
