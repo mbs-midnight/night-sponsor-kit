@@ -73,15 +73,17 @@ program
 
 program
   .command('assemble')
-  .description('Combine the unsigned split with witnesses (CIP-30 witness sets, cardano-cli or cardano-hw-cli witness files, or a signed transaction) into signed.cbor.hex and signed.tx.json. No keys, no network, no submit.')
-  .argument('<tx>', 'split.cbor.hex or split.tx.json')
+  .description('Combine an unsigned split or registration with witnesses (CIP-30 witness sets, cardano-cli or cardano-hw-cli witness files, or a signed transaction) into signed.cbor.hex and signed.tx.json. No keys, no submit. For a registration it first reads Cardano once: the key must still have no live registration.')
+  .argument('<tx>', 'split.cbor.hex, register.cbor.hex, or their .tx.json')
   .argument('<witness...>', 'one or more witness files')
-  .option('--summary <file>', 'the split summary (default: <tx prefix>.summary.json)')
+  .option('--summary <file>', 'the split or register summary (default: <tx prefix>.summary.json)')
   .option('--out <prefix>', 'output file prefix', 'signed')
+  .option('--offline', 'registration only: skip the check for a registration made since register ran (prints a warning)')
   .option('--force', 'replace the output files if they exist')
-  .addHelpText('after', '\nExit codes: 0 written; 2 refused (the reason is printed); 1 could not run.')
-  .action((tx: string, witnesses: string[], opts: { summary?: string; out?: string; force?: boolean }) => {
-    process.exitCode = runAssemble(tx, witnesses, opts, { ...realDeps(), readFile: readFileUtf8 });
+  .addOption(new Option('--allow-simulated').hideHelp())
+  .addHelpText('after', '\nEnvironment (registration, unless --offline): KOIOS_URL, KOIOS_TOKEN.\nExit codes: 0 written; 2 refused (the reason is printed); 1 could not run.')
+  .action(async (tx: string, witnesses: string[], opts: { summary?: string; out?: string; force?: boolean; offline?: boolean; allowSimulated?: boolean }) => {
+    process.exitCode = await runAssemble(tx, witnesses, opts, { ...realDeps(), readFile: readFileUtf8 });
   });
 
 await program.parseAsync();

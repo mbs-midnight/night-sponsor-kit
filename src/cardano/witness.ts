@@ -40,13 +40,27 @@ function vkeyWitnessesOf(b: Uint8Array, set: Item, source: string): KeyWitness[]
   });
 }
 
-function fromWitnessSet(b: Uint8Array, set: Item, source: string): KeyWitness[] {
+/** Witness-set fields a signed registration carries besides key witnesses: redeemers (5) and PlutusV3 scripts (7). */
+const SCRIPT_FIELDS = new Set([5n, 7n]);
+
+export interface ReadWitnessOptions {
+  /**
+   * register: a signer may return the whole witness set, script and redeemer
+   * included. Those fields are ignored (assemble keeps its own bytes); only
+   * the key witnesses are read. split refuses them.
+   */
+  scripts?: boolean;
+}
+
+function fromWitnessSet(b: Uint8Array, set: Item, source: string, o: ReadWitnessOptions): KeyWitness[] {
   const out: KeyWitness[] = [];
   for (let i = 0; i < set.children.length; i += 2) {
     const k = set.children[i];
     if (k.major !== 0) throw new CborError(`${source}: the witness set has a key that is not a number`);
-    if (k.arg !== 0n) throw new CborError(`${source}: the witness set carries more than key witnesses (field ${k.arg}); a split needs only payment-key signatures`);
-    out.push(...vkeyWitnessesOf(b, set.children[i + 1], source));
+    if (k.arg === 0n) out.push(...vkeyWitnessesOf(b, set.children[i + 1], source));
+    else if (o.scripts && SCRIPT_FIELDS.has(k.arg)) continue;
+    else if (o.scripts) throw new CborError(`${source}: the witness set carries field ${k.arg}; a registration needs only key witnesses, its script and its redeemer`);
+    else throw new CborError(`${source}: the witness set carries more than key witnesses (field ${k.arg}); a split needs only payment-key signatures`);
   }
   return out;
 }
@@ -59,7 +73,7 @@ export type WitnessFile = { witnesses: KeyWitness[]; signedTxId?: string };
  * (text envelope, [0, [vkey, sig]]), a bare [vkey, sig], or a whole signed
  * transaction (hex or text envelope), whose transaction id is returned too.
  */
-export function readWitnesses(text: string, source: string): WitnessFile {
+export function readWitnesses(text: string, source: string, o: ReadWitnessOptions = {}): WitnessFile {
   const t = text.trim();
   let bytes: Uint8Array;
   if (t.startsWith('{')) {
@@ -75,14 +89,14 @@ export function readWitnesses(text: string, source: string): WitnessFile {
     bytes = fromHex(t);
   }
   const root = decodeAll(bytes);
-  if (root.major === 5) return { witnesses: fromWitnessSet(bytes, root, source) };
+  if (root.major === 5) return { witnesses: fromWitnessSet(bytes, root, source, o) };
   if (root.major === 4 && root.children.length === 4 && root.children[0].major === 5) {
     const parts = txParts(bytes);
     const ws = decodeAll(parts.witnessSet);
-    return { witnesses: fromWitnessSet(parts.witnessSet, ws, source), signedTxId: txIdOf(bytes) };
+    return { witnesses: fromWitnessSet(parts.witnessSet, ws, source, o), signedTxId: txIdOf(bytes) };
   }
   if (root.major === 4 && root.children.length === 2 && root.children[0].major === 0) {
-    if (root.children[0].arg !== 0n) throw new CborError(`${source} is a bootstrap (Byron) witness; a split needs Shelley payment-key witnesses`);
+    if (root.children[0].arg !== 0n) throw new CborError(`${source} is a bootstrap (Byron) witness; assemble needs Shelley key witnesses`);
     return { witnesses: vkeyWitnessesOf(bytes, { ...root, children: [root.children[1]] }, source) };
   }
   if (root.major === 4 && root.children.length === 2 && root.children[0].major === 2) {
