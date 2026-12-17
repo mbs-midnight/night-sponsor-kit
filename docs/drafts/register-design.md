@@ -360,6 +360,17 @@ whole signed transaction; its script and redeemer are ignored and the kit's own 
 - The witness set is `{0: [stake, payment], 5, 7}`, with 5 and 7 byte for byte as built.
 - Both signed versions are 3,911 bytes, the size the fee covers.
 
+**Real preprod run, key A (2026-12-17):** `check`, `register` to DUST address A (33-byte key),
+cardano-cli witnesses in Docker (offline), `assemble` with its online re-check, then one Koios
+`/submittx`.
+- Transaction `349b4ac290bd755b451549705cf8a56f790bb9602f8bbe848dbedeab8a2402b7`, in block
+  5,540,058 (epoch 332, slot 141831232, 2026-12-17 13:33:52Z); 3,919 bytes, fee 0.334861 ADA.
+- The id was the same at every step: the build, cardano-cli on the unsigned and on the signed
+  file, the assembled file, and the Koios response.
+- The two witness keys hash to the payment key and the stake key; the cNIGHT UTXO was not spent.
+- `check` then shows exactly one live registration to DUST address A. Midnight activation
+  (≥ 12 h) is still to be checked, with the preprod indexer.
+
 ## 7. Test plan
 
 Preview is gone (since 2026-12-15), so this runs on **preprod**:

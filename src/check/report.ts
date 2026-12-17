@@ -123,9 +123,9 @@ export function report(facts: CheckFacts): CheckReport {
   // ---- Registration ---------------------------------------------------------
   if (facts.live.length === 0) {
     const last = facts.history?.events.at(-1);
-    if (last?.type === 'removed') return done('REGISTRATION FINDING', `nothing is registered now. The last registration, ${last.ref}, was removed on ${when(last.time)} in ${last.tx}, so no DUST is generated. A DApp page that still says "Registration Syncing" is showing the removed registration. If you did not remove it, stop and escalate (${RUNBOOKS.afterRegistration}, Diagnose 2); otherwise register once in the cNgD DApp.`);
+    if (last?.type === 'removed') return done('REGISTRATION FINDING', `nothing is registered now. The last registration, ${last.ref}, was removed on ${when(last.time)} in ${last.tx}, so no DUST is generated. A DApp page that still says "Registration Syncing" is showing the removed registration. If you did not remove it, stop and escalate (${RUNBOOKS.afterRegistration}, Diagnose 2); otherwise register once with \`night-sponsor-kit register\` (or in the cNgD DApp).`);
     if (facts.others.length) return done('REGISTRATION FINDING', `this key has no registration on Cardano ${facts.net}, only on ${facts.others.map((o) => o.net).join(' and ')}. A registration counts only on its own network: register once on ${facts.net}.`);
-    return done('REGISTRATION FINDING', `this stake key has no registration on Cardano ${facts.net}, so no DUST is generated. Register once in the cNgD DApp, then run check again.`);
+    return done('REGISTRATION FINDING', `this stake key has no registration on Cardano ${facts.net}, so no DUST is generated. Register once: \`night-sponsor-kit register ${facts.stake} --dust <your DUST address>${facts.net === 'mainnet' ? '' : ` --network ${facts.net}`}\` builds the transaction for your wallet, custodian or cardano-cli to sign (or register in the cNgD DApp instead), then run check again.`);
   }
   if (facts.live.length > 1) {
     return done('REGISTRATION FINDING', `${facts.live.length} live registrations for one stake key. Midnight treats the key as unregistered, so no DUST is generated from any of them. ${NO_REREGISTER} Follow the cNIGHT→DUST duplicate registrations runbook: ${RUNBOOKS.duplicates}`);

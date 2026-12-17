@@ -94,7 +94,7 @@ export function decideSplit(f: SplitFacts, o: SplitOptions): SplitDecision {
   const net = NETWORKS[f.net];
   const refused = (reason: string): SplitDecision => ({ kind: 'refused', reason });
 
-  if (f.live.length === 0) return refused(`this stake key has no live registration on Cardano ${f.net}. Register once in the cNgD DApp, wait until \`night-sponsor-kit check\` says SPLIT next, then split.`);
+  if (f.live.length === 0) return refused(`this stake key has no live registration on Cardano ${f.net}. Register once with \`night-sponsor-kit register\` (or in the cNgD DApp), wait until \`night-sponsor-kit check\` says SPLIT next, then split.`);
   if (f.live.length > 1) return refused(`this stake key has ${f.live.length} live registrations, so Midnight counts none of them, and UTXOs made now would not count either. Follow the cNIGHT→DUST duplicate registrations runbook first. ${NO_REREGISTER}`);
   const reg = f.live[0];
   if (!o.allowBeforeActive) {

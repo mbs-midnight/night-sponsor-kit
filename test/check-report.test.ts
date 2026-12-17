@@ -75,6 +75,20 @@ describe('wording', () => {
     expect(line).not.toMatch(/register once/i);
   });
 
+  it('an unregistered key is pointed to register first, with the DApp as the alternative', () => {
+    const facts = structuredClone(get('registration-none').facts);
+    facts.history = undefined;
+    const line = verdictLine(report(facts).lines);
+    expect(line).toContain(`night-sponsor-kit register ${facts.stake} --dust <your DUST address> --network ${facts.net}`);
+    expect(line).toMatch(/or register in the cNgD DApp instead/);
+    const main = report({ ...facts, net: 'mainnet' });
+    expect(verdictLine(main.lines)).not.toMatch(/--network/);
+  });
+
+  it('a removed registration suggests register, or the DApp', () => {
+    expect(verdictLine(run('registration-removed').lines)).toMatch(/register once with `night-sponsor-kit register` \(or in the cNgD DApp\)/);
+  });
+
   it('SPLIT next warns about decay', () => {
     expect(verdictLine(run('split-next').lines)).toMatch(/starts decaying once the split spends them/);
   });
