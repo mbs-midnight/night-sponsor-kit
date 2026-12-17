@@ -10,7 +10,7 @@ import { concat, fromHex, toHex, txParts } from '../src/cardano/cbor.js';
 import type { StakeUtxo } from '../src/cardano/invariants.js';
 import { paramsFrom, type CardanoParams, type EpochParams, type PlutusParams, type Tip } from '../src/cardano/koios.js';
 import { witnessEntry } from '../src/cardano/plutus.js';
-import type { Registration } from '../src/cardano/registrations.js';
+import type { CnightUtxo, Registration } from '../src/cardano/registrations.js';
 import { runAssemble } from '../src/commands/assemble.js';
 import { RemoteError } from '../src/http.js';
 import { NETWORKS } from '../src/networks.js';
@@ -47,12 +47,13 @@ function cip30(...ws: CSL.Vkeywitness[]): string {
 }
 const cli = (w: CSL.Vkeywitness): string => JSON.stringify({ type: 'TxWitness ConwayEra', description: 'Key Witness ShelleyEra', cborHex: `8200${w.to_hex()}` });
 
-interface RunOpts { offline?: boolean; allowSimulated?: boolean; now?: Date; live?: Registration[] | Error; summary?: object }
+interface RunOpts { offline?: boolean; allowSimulated?: boolean; now?: Date; live?: Registration[] | Error; summary?: object; cnight?: CnightUtxo[] | Error }
 async function run(files: Record<string, string>, txFile: string, witnesses: string[], o: RunOpts = {}) {
   const written = new Map<string, string>();
   const out: string[] = [];
   const err: string[] = [];
   let liveCalls = 0;
+  let cnightCalls = 0;
   const all: Record<string, string> = {
     'register.summary.json': JSON.stringify(o.summary ?? summary),
     'register.cbor.hex': toHex(tx),
@@ -77,8 +78,15 @@ async function run(files: Record<string, string>, txFile: string, witnesses: str
       if (o.live instanceof Error) throw o.live;
       return o.live ?? [];
     },
+    cnight: async (n, stakeAddr) => {
+      cnightCalls++;
+      expect(n.key).toBe('preprod');
+      expect(stakeAddr).toBe((o.summary as { stake?: string } | undefined)?.stake ?? summary.stake);
+      if (o.cnight instanceof Error) throw o.cnight;
+      return o.cnight ?? [];
+    },
   });
-  return { code, written, out: out.join('\n'), err: err.join('\n'), liveCalls };
+  return { code, written, out: out.join('\n'), err: err.join('\n'), liveCalls, cnightCalls };
 }
 
 function expectSigned(hex: string): void {
@@ -250,10 +258,55 @@ describe('assemble a rotating registration (decision 1)', () => {
     expect(edited.err).toMatch(/built with --no-rotate/);
   });
 
-  it('a summary written before rotation existed (no rotate field) is checked as not rotating', async () => {
+  it('a summary written before rotation existed (no rotate field) is checked as not rotating, and reads no cNIGHT', async () => {
     const { rotate: _r, rotated: _x, ...old } = summary;
     const r = await run({ 'w.hex': cip30(vkey(pay), vkey(stake)) }, 'register.cbor.hex', ['w.hex'], { summary: old });
     expect(r.err).toBe('');
     expect(r.code).toBe(0);
+    expect(r.cnightCalls).toBe(0);
+  });
+
+  describe('the online re-check: cNIGHT received after register ran', () => {
+    const build = async () => {
+      const rd = await decideRegister(rf, { ttlHours: 24, rotate: true }, async () => [{ purpose: 'mint', index: 0, mem: 80_108n, steps: 28_929_016n }]);
+      if (rd.kind !== 'built') throw new Error('not built');
+      const rid = rd.result.register.txId;
+      const rs = registerSummaryOf(rf, rd.built, rd.result.register, rd.evaluated, { now: NOW, rotate: true });
+      const files = { 'register.cbor.hex': toHex(rd.built.tx), 'w.hex': cip30(vkey(pay, rid), vkey(pay2, rid), vkey(stake, rid)) };
+      return { rs, files };
+    };
+    const held = (ref: string, star: bigint): CnightUtxo => ({ ref, address: cnightAt2.address, time: 1_797_000_000, star, otherNameStar: 0n });
+
+    it('passes when every cNIGHT UTXO the key holds is re-created, and says so', async () => {
+      const { rs, files } = await build();
+      const r = await run(files, 'register.cbor.hex', ['w.hex'], { summary: rs, cnight: [held(`${cnightAt2.tx}#1`, 250_000_000n)] });
+      expect(r.err).toBe('');
+      expect(r.code).toBe(0);
+      expect(r.cnightCalls).toBe(1);
+      expect(r.out).toMatch(/every cNIGHT UTXO it holds is re-created by this registration/);
+    });
+
+    it('refuses a cNIGHT UTXO the registration does not re-create, says to run register again, and writes nothing', async () => {
+      const { rs, files } = await build();
+      const late = held(`${'d4'.repeat(32)}#0`, 40_000_000n);
+      const r = await run(files, 'register.cbor.hex', ['w.hex'], { summary: rs, cnight: [held(`${cnightAt2.tx}#1`, 250_000_000n), late] });
+      expect(r.code).toBe(2);
+      expect(r.err).toMatch(new RegExp(`1 cNIGHT UTXO\\(s\\) this registration does not re-create \\(${late.ref}, 40 NIGHT\\)`));
+      expect(r.err).toMatch(/Run `night-sponsor-kit register` again/);
+      expect(r.written.size).toBe(0);
+    });
+
+    it('ignores tokens under the cNIGHT policy with another asset name (Midnight does not count them)', async () => {
+      const { rs, files } = await build();
+      const r = await run(files, 'register.cbor.hex', ['w.hex'], { summary: rs, cnight: [held(`${cnightAt2.tx}#1`, 250_000_000n), { ...held(`${'d5'.repeat(32)}#0`, 0n), otherNameStar: 5n }] });
+      expect(r.code).toBe(0);
+    });
+
+    it('cannot run when the cNIGHT read fails, and points to --offline', async () => {
+      const { rs, files } = await build();
+      const r = await run(files, 'register.cbor.hex', ['w.hex'], { summary: rs, cnight: new RemoteError('koios could not be reached') });
+      expect(r.code).toBe(1);
+      expect(r.err).toMatch(/no cNIGHT the registration does not re-create.*--offline/s);
+    });
   });
 });

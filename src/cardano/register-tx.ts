@@ -35,6 +35,13 @@ export const CREATE_REDEEMER = 'd87980';
 /** What the registration output locks: the cNgD DApp's amount (register-design.md §1a). */
 export const REGISTRATION_LOVELACE = DAPP.lovelaceForRegistration;
 
+/**
+ * How many cNIGHT UTXOs a rotating registration holds under the 16,384-byte maximum (measured with
+ * buildRegister on preprod parameters, 2026-12-17): 343 at one address (about 36 bytes each, an input);
+ * 51 when each sits at its own address (each also needs an output and a payment-key signature).
+ */
+export const ROTATION_FIT = 'about 340 fit when they sit at one address, about 50 when each sits at its own address';
+
 export interface RegisterInput {
   net: NetworkConfig;
   params: CardanoParams & { plutus: PlutusParams };
@@ -258,7 +265,12 @@ export function buildRegister(i: RegisterInput): BuiltRegister {
     if (collateralReturn < returnMin) {
       throw new RegisterRefused(`the largest ADA-only UTXO (${refOf(collateral)}, ${ada(collateral.lovelace)}) is too small to be collateral: it must cover ${ada(totalCollateral)} plus a return of at least ${ada(returnMin)}. Send at least 3 ADA, on its own, to an address with this stake key.`);
     }
-    if (est.bytes > params.maxTxSize) throw new RegisterRefused(`signed, the registration would be ${est.bytes} bytes, over Cardano's maximum of ${params.maxTxSize}`);
+    if (est.bytes > params.maxTxSize) {
+      if (rotating.length) {
+        throw new RegisterRefused(`signed, the registration would be ${est.bytes} bytes, over Cardano's maximum of ${params.maxTxSize}: it re-creates ${rotating.length} cNIGHT UTXO(s) from ${rotations.length} address(es) (${ROTATION_FIT}). Run \`night-sponsor-kit register --no-rotate\` instead, then, once \`night-sponsor-kit check\` says the registration is active, run \`night-sponsor-kit split\`: it re-creates the cNIGHT after the registration, so Midnight counts it. Until the split, that cNIGHT generates no DUST.`);
+      }
+      throw new RegisterRefused(`signed, the registration would be ${est.bytes} bytes, over Cardano's maximum of ${params.maxTxSize}`);
+    }
     return {
       tx,
       inputs,

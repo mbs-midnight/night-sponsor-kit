@@ -43,7 +43,8 @@ const SDK_KEYS = {
 let n = 0;
 function utxoAt(pay: Key, stake: Key, lovelace: bigint, assets: StakeUtxo['assets'] = []): StakeUtxo {
   n++;
-  return { tx: n.toString(16).padStart(64, 'c'), ix: 0, address: baseAddressOf(net, pay.hash, stake.hash), lovelace, assets, time: 1_797_000_000, referenceScript: false };
+  // 'c' then zero-padded: padding with 'c' alone made 0xc and 0xcc the same id.
+  return { tx: `c${n.toString(16).padStart(63, '0')}`, ix: 0, address: baseAddressOf(net, pay.hash, stake.hash), lovelace, assets, time: 1_797_000_000, referenceScript: false };
 }
 
 function factsFor(stake: Key, utxos: StakeUtxo[], over: Partial<RegisterFacts> = {}): RegisterFacts {
@@ -472,4 +473,48 @@ describe('invariants refuse a mutated transaction', () => {
       expect(await failuresRot((tx) => tx, (c) => ({ ...c, rotate: false }))).toMatch(/carry cNIGHT .*, but this registration was built with --no-rotate[\s\S]*not exactly two/);
     });
   });
+});
+
+describe('rotation: how many cNIGHT UTXOs fit (16,384-byte maximum)', () => {
+  const cn = (pay: Key, stake: Key) => utxoAt(pay, stake, 1_500_000n, [{ policy: net.cnightPolicy, name: net.cnightAssetName, quantity: 100_000_000n }]);
+  const build = (stake: Key, utxos: StakeUtxo[], rotate = true) => decideRegister(factsFor(stake, utxos), { ttlHours: 24, rotate }, evaluator());
+
+  it('343 at one address fit; 344 are refused with what to do instead', async () => {
+    const pay = newKey();
+    const stake = newKey();
+    const ada = utxoAt(pay, stake, 1_000_000_000n);
+    const many = Array.from({ length: 344 }, () => cn(pay, stake));
+    const fits = await build(stake, [ada, ...many.slice(0, 343)]);
+    expect(fits.kind).toBe('built');
+    if (fits.kind === 'built') expect(fits.result.register.signedBytes).toBeLessThanOrEqual(PARAMS.maxTxSize);
+    const over = await build(stake, [ada, ...many]);
+    expect(over.kind).toBe('refused');
+    if (over.kind !== 'refused') return;
+    expect(over.reason).toMatch(/over Cardano's maximum of 16384: it re-creates 344 cNIGHT UTXO\(s\) from 1 address/);
+    expect(over.reason).toMatch(/about 340 fit when they sit at one address, about 50 when each sits at its own address/);
+    expect(over.reason).toMatch(/register --no-rotate`.*then.*`night-sponsor-kit split`/s);
+  }, 60_000);
+
+  it('51 at separate addresses fit; 52 are refused', async () => {
+    const stake = newKey();
+    const ada = utxoAt(newKey(), stake, 1_000_000_000n);
+    const many = Array.from({ length: 52 }, () => cn(newKey(), stake));
+    expect((await build(stake, [ada, ...many.slice(0, 51)])).kind).toBe('built');
+    const over = await build(stake, [ada, ...many]);
+    expect(over.kind).toBe('refused');
+    if (over.kind === 'refused') expect(over.reason).toMatch(/re-creates 52 cNIGHT UTXO\(s\) from 52 address/);
+  }, 60_000);
+
+  it('--no-rotate builds where rotation cannot: no cNIGHT is spent', async () => {
+    const pay = newKey();
+    const stake = newKey();
+    const ada = utxoAt(pay, stake, 1_000_000_000n);
+    const many = Array.from({ length: 344 }, () => cn(pay, stake));
+    const d = await build(stake, [ada, ...many], false);
+    expect(d.kind).toBe('built');
+    if (d.kind === 'built') {
+      expect(d.built.rotations).toHaveLength(0);
+      expect(d.built.inputs.map(refOf)).toEqual([refOf(ada)]);
+    }
+  }, 60_000);
 });

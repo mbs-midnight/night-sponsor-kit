@@ -8,9 +8,10 @@ import { CborError, toHex, txFromParts, txParts } from '../cardano/cbor.js';
 import { checkSplit, minFeeSigned, refOf, type StakeUtxo } from '../cardano/invariants.js';
 import { koiosClient, type Ratio } from '../cardano/koios.js';
 import { checkRegister } from '../cardano/register-invariants.js';
-import { liveRegistrations, type Registration } from '../cardano/registrations.js';
+import { cnightUtxos, liveRegistrations, type CnightUtxo, type Registration } from '../cardano/registrations.js';
 import { addKeyWitnesses, encodeWitnessSet, keyHashOf, readTx, readWitnesses, txIdOf, verifies, type KeyWitness, type ReadWitnessOptions } from '../cardano/witness.js';
 import { RemoteError } from '../http.js';
+import { fromBaseUnits } from '../units.js';
 import { NETWORKS, UsageError, waitText, type NetworkConfig } from '../networks.js';
 import { REGISTER_SUMMARY_FORMAT, type RegisterSummary } from '../register/summary.js';
 import { SPLIT_SUMMARY_FORMAT, cliNetwork, summaryUtxos, textEnvelope, type SplitSummary } from '../split/summary.js';
@@ -30,6 +31,8 @@ export interface AssembleDeps extends Pick<Deps, 'log' | 'error' | 'writeFile' |
   readFile: (path: string) => string;
   /** register's online re-check; replaces the Koios read (tests). */
   live?: (net: NetworkConfig, credential: string) => Promise<Registration[]>;
+  /** The key's cNIGHT UTXOs now, for a rotating registration's re-check; replaces the Koios read (tests). */
+  cnight?: (net: NetworkConfig, stake: string) => Promise<CnightUtxo[]>;
 }
 
 /** The summary split or register wrote next to the transaction: split.cbor.hex → split.summary.json. */
@@ -238,19 +241,27 @@ async function assembleRegister(tx: Uint8Array, txId: string, summary: RegisterS
     deps.log(`WARNING: --offline: did not check Cardano ${summary.network} for a registration made since register ran (${summary.createdAt}). If this key was registered anywhere else meanwhile, submitting this one makes a duplicate, which stops all DUST generation for the key. Run \`night-sponsor-kit check ${summary.stake}\` before you submit.`);
   } else {
     let live: Registration[];
+    let heldNow: CnightUtxo[] = [];
     try {
-      live = deps.live
-        ? await deps.live(net, summary.credential)
-        : await liveRegistrations(koiosClient(deps.fetcher ?? ((u, i) => fetch(u, i)), net, deps.env ?? process.env), net, summary.credential);
+      const koios = (): ReturnType<typeof koiosClient> => koiosClient(deps.fetcher ?? ((u, i) => fetch(u, i)), net, deps.env ?? process.env);
+      live = deps.live ? await deps.live(net, summary.credential) : await liveRegistrations(koios(), net, summary.credential);
+      if (summary.rotate) heldNow = deps.cnight ? await deps.cnight(net, summary.stake) : await cnightUtxos(koios(), net, [summary.stake]);
     } catch (e) {
       if (!(e instanceof RemoteError)) throw e;
-      throw new UsageError(`${e.message}. assemble reads Cardano once to make sure the key still has no live registration. Retry, or pass --offline and run \`night-sponsor-kit check ${summary.stake}\` yourself before you submit.`);
+      throw new UsageError(`${e.message}. assemble reads Cardano once to make sure the key still has no live registration${summary.rotate ? ' and no cNIGHT the registration does not re-create' : ''}. Retry, or pass --offline and run \`night-sponsor-kit check ${summary.stake}\` yourself before you submit.`);
     }
     if (live.some((r) => r.tx === txId)) throw new Refused(`this registration (${txId}) is already on chain. Do not submit it again, and do not register again. Run \`night-sponsor-kit check ${summary.stake}\`.`);
     if (live.length) {
       throw new Refused(`stake key ${summary.stake} now has ${live.length === 1 ? 'a live registration' : `${live.length} live registrations`} on Cardano ${summary.network} (${live.map((r) => `${r.tx}#${r.ix}`).join(', ')}), made after register ran. Submitting this one would make a duplicate, which stops all DUST generation for the key. Nothing was written. Run \`night-sponsor-kit check ${summary.stake}\`.`);
     }
-    after.push(`Checked Cardano ${summary.network} just now: the key still has no live registration. Submit soon, and do not register it anywhere else until this transaction is on chain or has expired.`);
+    if (summary.rotate) {
+      const rotated = new Set(summary.rotated ?? []);
+      const missed = heldNow.filter((u) => u.star > 0n && !rotated.has(u.ref));
+      if (missed.length) {
+        throw new Refused(`stake key ${summary.stake} now holds ${missed.length} cNIGHT UTXO(s) this registration does not re-create (${missed.map((u) => `${u.ref}, ${fromBaseUnits(u.star, 6)} NIGHT`).join('; ')}), received after register ran. Midnight would never count that cNIGHT. Nothing was written. Run \`night-sponsor-kit register\` again: the new build re-creates all of it.`);
+      }
+    }
+    after.push(`Checked Cardano ${summary.network} just now: the key still has no live registration${summary.rotate ? ', and every cNIGHT UTXO it holds is re-created by this registration' : ''}. Submit soon, and do not register it anywhere else until this transaction is on chain or has expired.`);
   }
 
   // 5. The same body; the script and redeemer bytes kept; the key witnesses added.
