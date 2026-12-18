@@ -33,8 +33,8 @@ The design is in [SPEC.md](SPEC.md).
    hold in the registration transaction: Midnight counts a cNIGHT UTXO only if
    it is created after the registration. Never register twice: a second
    registration for the same stake key stops DUST for both.
-4. **Wait** about 12 hours (2.5 on Preview) for Midnight to see it. `check`
-   tells you when.
+4. **Wait** at least 12 hours (2.5 on Preview) for Midnight to see it; preprod
+   measured 13.1–13.5 h in Dec 2026. `check` tells you when.
 5. **Split** soon after: `split` builds an unsigned transaction that turns the
    cNIGHT into N equal UTXOs at your own address. Sign it with your wallet,
    hardware wallet or custodian, and `assemble` the signatures.
@@ -261,8 +261,9 @@ device's transaction details match `split.summary.txt`.
 signed transaction or a witness set; pass it to `assemble`, which checks it
 against the summary before you submit.
 
-After the split is on chain, run `check`. The new UTXOs count about 12 hours
-(2.5 on Preview) after the split's block. Do not register again.
+After the split is on chain, run `check`. Midnight sees the new UTXOs at least
+12 hours (2.5 on Preview) after the split's block, and counts their DUST from that
+block. Do not register again.
 
 ## Configuration
 

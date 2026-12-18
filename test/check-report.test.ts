@@ -266,13 +266,14 @@ describe('wait wording follows the network', () => {
   };
   const on = (name: string, net: 'mainnet' | 'preprod' | 'preview') => report({ ...relabel(structuredClone(get(name).facts), NETWORKS[net].dustHrp), net }).lines;
   for (const name of ['wait-fresh', 'wait-split-recent', 'e2e-preview-wait-after-removal', 'e2e-preview-split-not-seen']) {
-    it(`${name}: Preview prints its measurement; mainnet and preprod print 12 h and never the Preview text`, () => {
+    it(`${name}: each testnet prints its own measurement; mainnet prints 12 h and no measurement`, () => {
       expect(verdictLine(on(name, 'preview'))).toMatch(/at least 2\.5 h \(3\.4–3\.8 h measured on Preview, Dec 2026\)/);
-      for (const net of ['mainnet', 'preprod'] as const) {
-        const lines = on(name, net);
-        expect(verdictLine(lines)).toMatch(/at least 12 h/);
-        expect(lines.join('\n')).not.toMatch(/Preview|2\.5 h/);
-      }
+      const preprod = on(name, 'preprod');
+      expect(verdictLine(preprod)).toMatch(/at least 12 h \(13\.1–13\.5 h measured on preprod, Dec 2026\)/);
+      expect(preprod.join('\n')).not.toMatch(/Preview|2\.5 h/);
+      const mainnet = on(name, 'mainnet');
+      expect(verdictLine(mainnet)).toMatch(/at least 12 h/);
+      expect(mainnet.join('\n')).not.toMatch(/Preview|preprod|2\.5 h|measured/);
     });
   }
 });

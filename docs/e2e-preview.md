@@ -192,7 +192,8 @@ The two test transactions below also spent the 844bcf65 coin, which kept it hold
 - **Waits after a duplicate count from the last time the key had exactly one
   registration**, not from the surviving registration.
 - **Activation waits are minimums**: "at least 2.5 h (3.4–3.8 h measured on Preview,
-  Dec 2026)" on Preview, "at least 12 h" on Mainnet and Preprod.
+  Dec 2026)" on Preview, "at least 12 h" on Mainnet. Preprod, measured later
+  (2026-12-18): "at least 12 h (13.1–13.5 h measured on preprod, Dec 2026)".
 - **DUST counts from the split's block, never before the split is active**: plan's
   timeline puts READY at the later of the share time and the wait, and check's ETA counts
   from the UTXO's block. (The `plan.json` made for this run predates that fix and put READY
