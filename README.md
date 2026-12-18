@@ -100,8 +100,9 @@ per fact, and ends with one verdict:
 | `ESCALATE FINDING` | 2 | over 24 hours and Midnight still hasn't seen it, or the chains disagree on the DUST address |
 | `DUST ADDRESS FINDING` | 2 | DUST goes to another DUST address than `--dust` |
 | `NIGHT FINDING` | 2 | no cNIGHT, or cNIGHT Midnight will never count (created before the registration or while two were live) |
-| `SPLIT next` | 2 | registered once and active; the cNIGHT isn't in the planned layout yet. Split soon: DUST generated on the current UTXO decays after the split |
+| `SPLIT next` | 2 | registered once and active; the cNIGHT isn't in the planned layout yet (or, without `--plan`, it is in one UTXO Midnight doesn't count). Split soon: DUST generated on the current UTXO decays after the split |
 | `RAMPING` | 2 | every UTXO counted and generating; says when READY is expected |
+| `GENERATING` | 0 | no `--plan`, and the key's one cNIGHT UTXO (made in or after the registration, as `register` with rotation or the DApp does) is counted and generating. One UTXO backs one DUST coin: one transaction in flight at a time. Split only if you need more |
 | `READY` | 0 | every UTXO counted and at its READY level (with `--plan`, chosen by the estimator's `sizedBy`; without, full cap) |
 | `REGISTRATION ok` | 0 | with `--cardano-only`: registered once and holding cNIGHT |
 

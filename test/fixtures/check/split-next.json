@@ -1,11 +1,11 @@
 {
   "name": "split-next",
   "kind": "recorded",
-  "note": "Registered once and active; the DApp consolidated the cNIGHT into one UTXO, so the split is next.",
+  "note": "Registered once and active; the DApp consolidated the cNIGHT into one UTXO in the registration, which Midnight counts. With no plan: GENERATING (was SPLIT next before 2026-12-17; split only for more than one transaction in flight).",
   "recordedAt": "2026-12-07T00:29:40.000Z",
   "expect": {
-    "verdict": "SPLIT next",
-    "code": 2
+    "verdict": "GENERATING",
+    "code": 0
   },
   "facts": {
     "net": "preview",
