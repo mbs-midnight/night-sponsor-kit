@@ -171,7 +171,9 @@ and not before the split is active); full cap 7 days.
 ### Timeline
 
 Earliest dates from `--start`, UTC, with the network's wait (12 h; 2.5 h on
-Preview). Each step says what ends it, which is what `check` looks for.
+Preview). The heading gives the wait as a minimum, with what the kit measured
+where it has one (13.1–13.5 h on preprod, 3.4–3.8 h on Preview, Dec 2026).
+Each step says what ends it, which is what `check` looks for.
 
 | Step | Adds | Ends when |
 |---|---|---|
@@ -318,7 +320,9 @@ address the same keys control.
 - Midnight has picked it up. `--allow-before-active` skips this check; it is
   hidden from `--help`, prints a warning that the result is undocumented and
   unmeasured (a UTXO created before Midnight applies the registration may
-  never count). It will be measured once on Preview.
+  never count). Measured once on preprod (2026-12-18, key A): a split made
+  after the registration's block but before activation counted from the
+  split's block (docs/drafts/register-design.md §6).
 - The stake key's cNIGHT ≥ the plan's NIGHT (any surplus is spread
   proportionally and the summary says so).
 - N ≤ the per-transaction limit, recomputed on the real inputs (else the v0.2
@@ -383,8 +387,9 @@ run, or an invariant failed (nothing written). Existing output files need
 
 Only payment-key witnesses are needed; the stake key does not sign a split.
 The summary ends with the signing paths (below) and: "After it is on chain,
-run `check`. The new UTXOs count about 12 hours (2.5 on Preview) after the
-split's block. Do not register again."
+run `check`. The new UTXOs count at least 12 hours (2.5 on Preview) after the
+split's block. Do not register again." Where the kit measured the wait, the
+summaries say so: "at least 12 h (13.1–13.5 h measured on preprod, Dec 2026)".
 
 ## 6. Command: `assemble`
 

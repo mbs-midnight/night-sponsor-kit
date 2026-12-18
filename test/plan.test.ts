@@ -177,4 +177,10 @@ describe('planReport', () => {
     expect(lines.filter((l) => l.includes('<- READY'))).toHaveLength(1);
     expect(lines.filter((l) => l.trim().startsWith('from ')).length).toBeGreaterThanOrEqual(10);
   });
+  it('the timeline heading gives each network\'s wait, with the kit\'s measurement where it has one', async () => {
+    const heading = async (key: NetworkKey) => planReport(await planFor('daily-burn', key)).find((l) => l.startsWith('TIMELINE'));
+    expect(await heading('preprod')).toBe('TIMELINE (UTC, earliest; each wait for Midnight is a minimum: at least 12 h (13.1–13.5 h measured on preprod, Dec 2026), not an estimate)');
+    expect(await heading('preview')).toBe('TIMELINE (UTC, earliest; each wait for Midnight is a minimum: at least 2.5 h (3.4–3.8 h measured on Preview, Dec 2026), not an estimate)');
+    expect(await heading('mainnet')).toBe('TIMELINE (UTC, earliest; each wait for Midnight is a minimum: at least 12 h, not an estimate)');
+  });
 });

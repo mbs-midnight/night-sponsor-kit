@@ -1,6 +1,7 @@
 // plan: the printed explanation. Every figure is followed by where it came from.
 import type { Plan, Sourced } from './model.js';
 import { duration, fromBaseUnits } from '../units.js';
+import { NETWORK_KEYS, NETWORKS, waitText, type NetworkKey } from '../networks.js';
 
 const A = (s: Sourced): string => `${fromBaseUnits(BigInt(s.value), 6)} ADA`;
 const N = (star: string): string => `${fromBaseUnits(BigInt(star), 6)} NIGHT`;
@@ -65,7 +66,7 @@ export function planReport(plan: Plan): string[] {
     from(r.capHours.source),
     `  READY is ${r.readyBy === 'share' ? 'the share of the worst stretch' : 'full cap'}, because the estimator's binding constraint is "${e.sizedBy}". ${r.why}`,
     '',
-    `TIMELINE (UTC, earliest; each wait for Midnight is a minimum, not an estimate)`,
+    timelineHeader(plan.network),
   );
   for (const s of plan.timeline) {
     push(`  ${s.step}. ${s.earliest}  ${s.name}${s.addsHours ? ` (+${duration(s.addsHours)})` : ' (your action)'}${s.ready ? '  <- READY' : ''}`, `        done when ${s.endsWhen}`);
@@ -74,4 +75,10 @@ export function planReport(plan: Plan): string[] {
   push('', 'BEFORE YOU START');
   for (const w of notes) push(`  - ${w.message}`);
   return out;
+}
+
+/** The timeline's heading, with the network's wait for Midnight where the plan names a known network. */
+function timelineHeader(network: string): string {
+  const wait = (NETWORK_KEYS as readonly string[]).includes(network) ? `: ${waitText(NETWORKS[network as NetworkKey])}` : '';
+  return `TIMELINE (UTC, earliest; each wait for Midnight is a minimum${wait}, not an estimate)`;
 }

@@ -2,7 +2,8 @@
 // come from midnightntwrk/midnight-node res/<network>/cnight-config.json; a test
 // checks them against a recorded copy (test/fixtures/node/). The waits are the
 // cNgD DApp's minimums (IndexerSyncBanner.tsx: 2.5 hours on Preview, 12 elsewhere);
-// where the kit measured one, `waitMeasured` says so (docs/e2e-preview.md).
+// where the kit measured one, `waitMeasured` says so (Preview: docs/e2e-preview.md;
+// preprod: docs/drafts/register-design.md §6, results of 2026-12-18).
 
 export type NetworkKey = 'mainnet' | 'preprod' | 'preview';
 export const NETWORK_KEYS: readonly NetworkKey[] = ['mainnet', 'preprod', 'preview'];
@@ -54,6 +55,8 @@ export const NETWORKS: Record<NetworkKey, NetworkConfig> = {
     cnightPolicy: TESTNET_CNIGHT,
     cnightAssetName: '',
     waitHours: 12,
+    // Four events (two registrations, a split, a rotating registration), each seen 1.1–1.5 h past the 12 h.
+    waitMeasured: '13.1–13.5 h measured on preprod, Dec 2026',
     indexerUrl: 'https://midnight-preprod.blockfrost.io/api/v0',
     indexerNeedsAuth: true,
     stakeHrp: 'stake_test',
@@ -107,7 +110,7 @@ export const DAPP = {
  */
 export const DUST_KEY_BYTES = 33;
 
-/** "at least 2.5 h (3.4–3.8 h measured on Preview, Dec 2026)" on Preview, "at least 12 h" elsewhere: the wait, never as an estimate. */
+/** "at least 12 h (13.1–13.5 h measured on preprod, Dec 2026)" where the kit measured it, "at least 12 h" elsewhere: the wait, never as an estimate. */
 export function waitText(net: NetworkConfig): string {
   return `at least ${net.waitHours} h${net.waitMeasured ? ` (${net.waitMeasured})` : ''}`;
 }
