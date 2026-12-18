@@ -40,7 +40,7 @@ describe('every fixture gives the verdict it was recorded for', () => {
 });
 
 describe('coverage', () => {
-  const verdicts: Verdict[] = ['REGISTRATION FINDING', 'REGISTRATION ok', 'WAIT FINDING', 'ESCALATE FINDING', 'DUST ADDRESS FINDING', 'NIGHT FINDING', 'SPLIT next', 'RAMPING', 'READY'];
+  const verdicts: Verdict[] = ['REGISTRATION FINDING', 'REGISTRATION ok', 'WAIT FINDING', 'ESCALATE FINDING', 'DUST ADDRESS FINDING', 'NIGHT FINDING', 'SPLIT next', 'RAMPING', 'GENERATING', 'READY'];
   it('has a fixture for every verdict, and a recorded one for most', () => {
     const have = new Set(all.map((f) => f.expect.verdict));
     for (const v of verdicts) expect(have, v).toContain(v);
@@ -75,8 +75,54 @@ describe('wording', () => {
     expect(line).not.toMatch(/register once/i);
   });
 
+  it('an unregistered key is pointed to register first, with the DApp as the alternative', () => {
+    const facts = structuredClone(get('registration-none').facts);
+    facts.history = undefined;
+    const line = verdictLine(report(facts).lines);
+    expect(line).toContain(`night-sponsor-kit register ${facts.stake} --dust <your DUST address> --network ${facts.net}`);
+    expect(line).toMatch(/re-creates your cNIGHT in it so Midnight counts it \(or register in the cNgD DApp instead\)/);
+    const main = report({ ...facts, net: 'mainnet' });
+    expect(verdictLine(main.lines)).not.toMatch(/--network/);
+  });
+
+  it('a removed registration suggests register, or the DApp', () => {
+    expect(verdictLine(run('registration-removed').lines)).toMatch(/register once with `night-sponsor-kit register`, which re-creates your cNIGHT in the registration transaction so Midnight counts it \(or in the cNgD DApp, which moves it too\)/);
+  });
+
+  describe('one cNIGHT UTXO and no plan (GENERATING, 2026-12-17)', () => {
+    it('made in the registration and counted: GENERATING, exit 0, split only for more transactions in flight', () => {
+      const r = run('split-next');
+      expect(r.verdict).toBe('GENERATING');
+      expect(r.code).toBe(0);
+      const line = verdictLine(r.lines);
+      expect(line).toMatch(/Midnight counts the 1000 NIGHT in this key's one cNIGHT UTXO, so DUST is generating/);
+      expect(line).toMatch(/one transaction in flight at a time\. Split only if you need more than one transaction in flight: run `night-sponsor-kit plan`, then `night-sponsor-kit split .* --plan <plan\.json>`/);
+      expect(line).toMatch(/Do not register again\./);
+    });
+
+    it('made before the registration: still SPLIT next (Midnight never counts it)', () => {
+      const facts = structuredClone(get('split-next').facts);
+      facts.utxos[0].time = facts.live[0].time - 3600;
+      expect(report(facts).verdict).toBe('SPLIT next');
+    });
+
+    it('with a plan: still SPLIT next', () => {
+      expect(run('split-next-with-plan').verdict).toBe('SPLIT next');
+    });
+
+    it('made in the registration but not counted yet: WAIT, then GENERATING', () => {
+      const facts = structuredClone(get('split-next').facts);
+      facts.now = facts.utxos[0].time + 3600;
+      facts.midnight!.registrations = facts.midnight!.registrations.map((x) => ({ ...x, nightBalance: 0n, generationRate: 0n, currentCapacity: 0n }));
+      if (facts.midnight!.perUtxo) facts.midnight!.perUtxo.outputs = [];
+      const r = report(facts);
+      expect(r.verdict).toBe('WAIT FINDING');
+      expect(verdictLine(r.lines)).toMatch(/the 1 cNIGHT UTXO\(s\) arrived in the last [0-9.]+ hours, and Midnight does not count them yet/);
+    });
+  });
+
   it('SPLIT next warns about decay', () => {
-    expect(verdictLine(run('split-next').lines)).toMatch(/starts decaying once the split spends them/);
+    expect(verdictLine(run('split-next-with-plan').lines)).toMatch(/starts decaying once the split spends them/);
   });
 
   it('READY says what it means for a wallet', () => {

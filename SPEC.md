@@ -33,8 +33,8 @@ source wins and this table is updated.
 |---|---|---|
 | F1 | cNIGHT is registered per Cardano **stake key**. A registration is a UTXO at the mapping validator with inline datum `Constr0[Constr0[bytes28 stake key hash], bytes dust_address]` and one auth NFT (empty asset name). | servicedesk duplicate-registration runbook; `dust-registration-cli/src/lib/contract.ts` |
 | F2 | Midnight treats a stake key as registered only while it has **exactly one** live registration. Two or more means no DUST from any of them. | both servicedesk cNIGHT runbooks; `midnight-node/pallets/cnight-observation` |
-| F3 | A cNIGHT UTXO generates DUST only if Midnight observes it being **created while its stake key has exactly one registration**. cNIGHT received before registration, or while there were two, never counts until it moves again. | after-registration runbook, Root cause 5 |
-| F4 | The cNgD DApp's register transaction spends **every** cNIGHT UTXO in the wallet and returns it in a new UTXO, so it counts. | `dustTransactionsUtils.ts` (`collectFrom(cnightUtxos)`), cited by the runbook; `dust-registration-cli` `build-tx` |
+| F3 | A cNIGHT UTXO generates DUST only if Midnight observes it being **created while its stake key has exactly one registration**. cNIGHT received before registration, or while there were two, never counts until it moves again. Within one Cardano transaction the node handles a registration before cNIGHT spends and creates, so cNIGHT re-created in the registration transaction counts. | after-registration runbook, Root cause 5; midnight-node `node-2.1.101`: `pallets/cnight-observation/src/lib.rs` 791–801 (`handle_create`), 693–737 (`handle_registration`); `primitives/cnight-observation/src/lib.rs` 433–440 (`ordering_rank`) |
+| F4 | The cNgD DApp's register transaction spends **every** cNIGHT UTXO in the wallet and returns it in a new UTXO, so it counts. The kit's `register` does the same by default (rotation), returning the cNIGHT to each address it came from. | `dustTransactionsUtils.ts` (`collectFrom(cnightUtxos)`), cited by the runbook; `dust-registration-cli` `build-tx` |
 | F5 | Midnight sees a Cardano event about 12 hours after it (Mainnet, Preprod), 2.5 hours on Preview. Registrations and new cNIGHT UTXOs both wait. | docs `guides/manage-dust`, `networks-and-environments`; DApp `IndexerSyncBanner.tsx` |
 | F6 | The cNgD DApp locks a constant 1.58608 ADA (1,586,080 lovelace) in the registration UTXO, returned when the registration is removed, and asks for at least 2.5 ADA in total; the rest is the fee. The ledger minimum for that output (33-byte DUST key, 4,310 lovelace/byte) is **1,353,340** lovelace, which is what the leanest live mainnet registrations lock. | docs `guides/manage-dust`; DApp `src/config/transactionConstants.ts`@09b6db9; Koios sample of the mainnet validator, 2026-12-06 (`test/fixtures/koios/mainnet-registrations.json`) |
 | F7 | DUST parameters (Mainnet, Preprod and Preview identical as of 2026-09-30): `nightDustRatio` 5,000,000,000 SPECK per STAR (cap 5 DUST per NIGHT), `generationDecayRate` 8,267 SPECK per STAR per second, so time to cap = 604,815 s (about 7 days). Generation is linear. | docs `guides/manage-dust` (`DustParameters`); estimator `parameters.dust` |
@@ -60,7 +60,9 @@ pointing users at the wrong validator.
 
 F3 and F4 together fix the sequence:
 
-1. **Register once** in the cNgD DApp. This consolidates all cNIGHT into one UTXO.
+1. **Register once**, with `register` (§4a) or in the cNgD DApp. Both re-create the
+   cNIGHT already held in the registration transaction, so it counts (F3, F4): the DApp
+   into one UTXO, `register` back at each address it came from.
 2. **Wait** until Midnight has observed the registration (`check` says so).
 3. **Split** that UTXO into N equal UTXOs at addresses carrying the same stake
    credential. Each new UTXO is created while the key has exactly one
@@ -68,8 +70,8 @@ F3 and F4 together fix the sequence:
 4. **Wait** until Midnight has observed the split.
 5. **Ramp**: each UTXO's DUST grows linearly from zero (F7, F9).
 
-Splitting before registering is wasted: registration merges everything back
-into one UTXO (F4). `plan` and `split` say this.
+Splitting before registering is wasted: registration re-creates the cNIGHT anyway
+(F4). `plan` and `split` say this.
 
 ## 2. Survey: what exists and what the kit reuses
 
@@ -174,7 +176,7 @@ Preview). Each step says what ends it, which is what `check` looks for.
 | Step | Adds | Ends when |
 |---|---|---|
 | 1. Fund the stake key | your action | the stake key holds the NIGHT and the ADA total |
-| 2. Register once in the cNgD DApp | your action | exactly one live registration on Cardano |
+| 2. Register once with `register` (or in the cNgD DApp) | your action | exactly one live registration on Cardano |
 | 3. Registration active on Midnight | wait | indexer reports registered, following that registration |
 | 4. Split: sign and submit | your action | N equal cNIGHT UTXOs at the stake key, created after the registration |
 | 5. Split active on Midnight | wait | Midnight counts all the cNIGHT the key holds |
@@ -183,8 +185,9 @@ Preview). Each step says what ends it, which is what `check` looks for.
 
 ### Warnings the plan always prints
 
-- **Split soon after activation.** Registration consolidates the cNIGHT into
-  one UTXO; the split spends it, and DUST already generated on it decays.
+- **Split soon after activation.** Registration re-creates the cNIGHT (`register`:
+  one UTXO per address; the DApp: one UTXO); the split spends those UTXOs, and DUST
+  already generated on them decays.
 - **One DUST coin per cNIGHT UTXO**: measured on Preview (docs/e2e-preview.md),
   not on Mainnet.
 - **READY means Midnight is generating.** A wallet shows the DUST only on
@@ -272,6 +275,31 @@ mapping validator, records a real key in each state it finds, and sanitizes
 the facts (every identifier mapped consistently). States no live key shows
 are derived from a recorded fixture by one stated change and marked
 `derived`.
+
+## 4a. Command: `register`
+
+```
+night-sponsor-kit register <stake1… | addr1q…> --dust <mn_dust1…> [--no-rotate]
+                           [--ttl-hours 24] [--out register]
+```
+
+Builds an **unsigned** cNgD registration, as the DApp's: the mapping validator's
+output (exactly 1,586,080 lovelace, the auth token, the inline datum), +1 auth token
+minted with the script attached, one ADA-only collateral UTXO, the stake key as the
+only required signer. Design, invariants and the preprod runs:
+`docs/drafts/register-design.md`.
+
+- Refuses if the key has a live registration, or the DUST address is malformed
+  (a DUST key of up to 33 bytes whose length byte matches).
+- **Rotation, the default** (F3): every cNIGHT UTXO at the stake key is spent and
+  re-created in the same transaction, one output per address, back where it came
+  from. About 340 cNIGHT UTXOs fit at one address, about 50 at separate addresses;
+  over that, and for cNIGHT at a script-payment address, it refuses and points to
+  `--no-rotate` then `split`.
+- `--no-rotate`: no cNIGHT is spent; the summary warns that the cNIGHT held
+  generates nothing until it moves.
+- `assemble` on a registration re-checks Cardano once (no live registration; no
+  cNIGHT the registration doesn't re-create), unless `--offline`.
 
 ## 5. Command: `split`
 
@@ -362,7 +390,13 @@ split's block. Do not register again."
 
 ```
 night-sponsor-kit assemble <split.cbor.hex | split.tx.json> <witness>… [--out signed]
+night-sponsor-kit assemble <register.cbor.hex | register.tx.json> <witness>… [--out signed] [--offline]
 ```
+
+For a registration, the summary is `register.summary.json`, the stake key must
+sign as well, the script and redeemer bytes are kept exactly, and Cardano is read
+once before writing (§4a).
+
 
 Combines the unsigned transaction with one or more witness sets (CIP-30
 `signTx(tx, true)` output as hex, cardano-cli/cardano-hw-cli witness files, or
@@ -508,11 +542,10 @@ Preprod stays in the network table; Mainnet and Preprod need
 | 11 | Decay of the consolidated UTXO | Warn in `plan` and `check`: split soon after activation. |
 | 12 | Naming | "the NIGHT Estimator", default `https://night-fee-estimator.vercel.app`, any base URL. |
 | 13 | What READY means | Midnight is generating; a wallet sees it only on wallet SDK 2.x with an indexer on 4.4.101+. |
+| 14 | Build the registration (added 2026-12-16) | `register`, with decisions in `docs/drafts/register-design.md` §10: stake key the only required signer; `assemble` re-checks online by default; TTL 24 h; DUST keys up to 33 bytes whose length byte matches; rotation by default, `--no-rotate` to opt out (revised 2026-12-17, after the node source showed pre-registration cNIGHT never counts). |
 
 ## 11. Out of scope for v0.1
 
-- Building the registration transaction (register once in the cNgD DApp; the
-  kit verifies it).
 - `watch`, sponsoring (the private-party pattern), NIGHT held natively on
   Midnight, de-registration or duplicate repair (the kit points to the
   runbook), multi-transaction splits (v0.2).

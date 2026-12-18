@@ -1,5 +1,5 @@
 // check: the findings and the verdict, from the facts alone. One line per fact,
-// the verdict last. Exit 0 = READY, 2 = a finding or still waiting.
+// the verdict last. Exit 0 = READY, or GENERATING (one UTXO, no plan), 2 = a finding or still waiting.
 // The registration and NIGHT verdicts follow check-dust-registration.mjs in
 // midnightntwrk/servicedesk (Apache-2.0); see NOTICE.
 import { dustAddressOf } from '../cardano/address.js';
@@ -18,6 +18,7 @@ export type Verdict =
   | 'NIGHT FINDING'
   | 'SPLIT next'
   | 'RAMPING'
+  | 'GENERATING'
   | 'READY';
 
 export interface CheckReport {
@@ -123,9 +124,9 @@ export function report(facts: CheckFacts): CheckReport {
   // ---- Registration ---------------------------------------------------------
   if (facts.live.length === 0) {
     const last = facts.history?.events.at(-1);
-    if (last?.type === 'removed') return done('REGISTRATION FINDING', `nothing is registered now. The last registration, ${last.ref}, was removed on ${when(last.time)} in ${last.tx}, so no DUST is generated. A DApp page that still says "Registration Syncing" is showing the removed registration. If you did not remove it, stop and escalate (${RUNBOOKS.afterRegistration}, Diagnose 2); otherwise register once in the cNgD DApp.`);
+    if (last?.type === 'removed') return done('REGISTRATION FINDING', `nothing is registered now. The last registration, ${last.ref}, was removed on ${when(last.time)} in ${last.tx}, so no DUST is generated. A DApp page that still says "Registration Syncing" is showing the removed registration. If you did not remove it, stop and escalate (${RUNBOOKS.afterRegistration}, Diagnose 2); otherwise register once with \`night-sponsor-kit register\`, which re-creates your cNIGHT in the registration transaction so Midnight counts it (or in the cNgD DApp, which moves it too).`);
     if (facts.others.length) return done('REGISTRATION FINDING', `this key has no registration on Cardano ${facts.net}, only on ${facts.others.map((o) => o.net).join(' and ')}. A registration counts only on its own network: register once on ${facts.net}.`);
-    return done('REGISTRATION FINDING', `this stake key has no registration on Cardano ${facts.net}, so no DUST is generated. Register once in the cNgD DApp, then run check again.`);
+    return done('REGISTRATION FINDING', `this stake key has no registration on Cardano ${facts.net}, so no DUST is generated. Register once: \`night-sponsor-kit register ${facts.stake} --dust <your DUST address>${facts.net === 'mainnet' ? '' : ` --network ${facts.net}`}\` builds the transaction for your wallet, custodian or cardano-cli to sign, and re-creates your cNIGHT in it so Midnight counts it (or register in the cNgD DApp instead), then run check again.`);
   }
   if (facts.live.length > 1) {
     return done('REGISTRATION FINDING', `${facts.live.length} live registrations for one stake key. Midnight treats the key as unregistered, so no DUST is generated from any of them. ${NO_REREGISTER} Follow the cNIGHT→DUST duplicate registrations runbook: ${RUNBOOKS.duplicates}`);
@@ -182,7 +183,12 @@ export function report(facts: CheckFacts): CheckReport {
     layoutOk = utxos.length > 1;
     lines.push(`LAYOUT ${utxos.length} cNIGHT UTXO(s), ${night(minSize)} to ${night(maxSize)} (no --plan given, so nothing to compare with)`);
   }
-  if (!layoutOk) {
+  // One cNIGHT UTXO and no plan: if it was made after the registration (registered by `register`
+  // with rotation, or the DApp), Midnight counts it, and the key needs a split only for more than
+  // one transaction in flight. Let the counting below decide (WAIT, then GENERATING). A UTXO made
+  // before the registration, or while there were two, never counts: it needs the split anyway.
+  const single = !plan && utxos.length === 1 && utxos[0].time >= reg.time && !windows.some(([a, b]) => utxos[0].time >= a && utxos[0].time < b);
+  if (!layoutOk && !single) {
     return done('SPLIT next', `registered once and active on Midnight, and the cNIGHT is in ${utxos.length} UTXO(s)${plan ? `, not the plan's ${plan.utxoCount} equal ones` : ''}. Run \`night-sponsor-kit split ${facts.stake}${plan ? ' --plan <plan.json>' : ''}\` soon: DUST already generated on the current UTXO(s) starts decaying once the split spends them, and the new UTXOs start from zero. ${NO_REREGISTER}`);
   }
   if (!plan && maxSize - minSize > 0n) {
@@ -292,6 +298,9 @@ export function report(facts: CheckFacts): CheckReport {
   const why = plan ? `READY is ${readyBy === 'share' ? 'the share of the worst stretch' : 'full cap'} because the plan was sized by "${plan.sizedBy}"` : 'READY is full cap because no --plan was given';
   const remaining = readyBy === 'share' ? toShare : toCap;
   const walletNote = 'Midnight is generating; a wallet shows the DUST only on wallet SDK 2.x with an indexer on 4.4.101 or later.';
+  if (single) {
+    return done('GENERATING', `registered once, and Midnight counts the ${night(held)} in this key's one cNIGHT UTXO, so DUST is generating (full cap ${toCap ? `by ${when(facts.now + toCap)}` : 'reached'}). One cNIGHT UTXO backs one DUST coin, so the wallet can have one transaction in flight at a time. Split only if you need more than one transaction in flight: run \`night-sponsor-kit plan\`, then \`night-sponsor-kit split ${facts.stake} --plan <plan.json>\`. ${walletNote} ${NO_REREGISTER}`, 0);
+  }
   if (remaining > 0) {
     return done('RAMPING', `every UTXO is counted and generating. ${why}; expect READY at ${when(facts.now + remaining)} (${hours(remaining / 3600)})${estimate ? ', estimated from the indexer\'s totals' : ''}. ${NO_REREGISTER}`);
   }

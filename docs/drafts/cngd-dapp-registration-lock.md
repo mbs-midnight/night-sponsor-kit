@@ -21,3 +21,31 @@ With `@emurgo/cardano-serialization-lib-nodejs` 17:
 2. Call `min_ada_for_output(output, DataCost.new_coins_per_byte(4310))`.
 
 It returns `1353340`.
+
+---
+
+**Title:** "Not registered" when the connected Midnight wallet is not the registered one: the lookup filters by DUST key, and the DApp then offers to register again
+
+A separate cause of duplicate registrations, independent of the lovelace amount above.
+Read at `midnightntwrk/midnight-cnight-to-dust-dapp` commit `41b3f03` (2026-12-09).
+
+**What happens**
+
+1. `src/contexts/WalletContext.tsx` line 210 calls `useRegistrationUtxo(cardanoState.address, midnightState.coinPublicKey)`. Despite its name, `coinPublicKey` holds the connected Midnight wallet's DUST address bytes (lines 539–546: `getDustAddressBytes(dustAddress, networkId)`).
+2. `src/hooks/useRegistrationUtxo.ts` lines 126–134: the server returns every registration for the stake key, and the hook keeps only those whose DUST key equals the connected wallet's (`registrations.filter(r => r.dustPKH === dustPKH)`). If none match, it returns "No matching registration UTXO found after dustPKH filter". The fast path after a submission, `searchByTxHash`, filters the same way (line 77).
+3. `WalletContext.tsx` lines 828–835: with no registration UTXO, the DApp treats the user as not registered and sends them to `/`. There, `src/components/Onboard.tsx` lines 57–77 builds a new registration for the connected DUST address. Nothing on that path checks for a registration to another DUST address.
+
+So a stake key that is already registered to a **different** DUST address shows as "not registered". The registration might come from another Midnight wallet, a reinstalled wallet with a new seed, a custodian, or another tool. One click on the offered button then makes a second live registration for the same stake key. The Midnight node then stops all DUST generation for that key until one is removed. It does not choose between them.
+
+**Suggested fix**
+
+Decide "registered" by the stake key alone: the server already returns every registration for it.
+- **One registration, to another DUST address:** show it as registered, name that DUST address, and offer *change DUST address* (spend the old registration and create the new one in one transaction) instead of *register*.
+- **Two or more:** show the existing duplicate warning (`replicateUtxos`) and offer to remove the extras.
+- Never offer a plain registration while the stake key has a live one.
+
+**Reproduce**
+
+1. Register a stake key in the DApp with Midnight wallet X.
+2. Disconnect X and connect Midnight wallet Y, with the same Cardano wallet.
+3. The DApp redirects to the onboarding page and offers to register. `GET /api/dust/registrations/<address>` still returns the registration to X.

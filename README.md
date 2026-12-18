@@ -11,6 +11,8 @@ submits.**
 
 Status: v0.1. `plan`, `check`, `split` and `assemble` are here, and the
 Preview end-to-end test has passed ([docs/e2e-preview.md](docs/e2e-preview.md)).
+`register` is new, tested on Preprod
+([docs/drafts/register-design.md](docs/drafts/register-design.md)).
 The design is in [SPEC.md](SPEC.md).
 
 > **Measured for cNIGHT on Preview:** each cNIGHT UTXO backs its own DUST coin,
@@ -25,13 +27,16 @@ The design is in [SPEC.md](SPEC.md).
    NIGHT to hold, the UTXO count and size, the ADA needed, and a dated
    timeline.
 2. **Fund** the stake key with the NIGHT (as cNIGHT) and the ADA.
-3. **Register once** in the cNIGHT-generates-DUST (cNgD) DApp. Registration
-   moves all your cNIGHT into one UTXO. Never register twice: a second
+3. **Register once**: `night-sponsor-kit register` builds an unsigned
+   registration for your wallet, hardware wallet or custodian to sign, or use
+   the cNIGHT-generates-DUST (cNgD) DApp. Both re-create the cNIGHT you already
+   hold in the registration transaction: Midnight counts a cNIGHT UTXO only if
+   it is created after the registration. Never register twice: a second
    registration for the same stake key stops DUST for both.
 4. **Wait** about 12 hours (2.5 on Preview) for Midnight to see it. `check`
    tells you when.
 5. **Split** soon after: `split` builds an unsigned transaction that turns the
-   one UTXO into N equal ones at your own address. Sign it with your wallet,
+   cNIGHT into N equal UTXOs at your own address. Sign it with your wallet,
    hardware wallet or custodian, and `assemble` the signatures.
 6. **Wait** again, then the DUST ramps up. `check` says READY.
 
@@ -95,8 +100,9 @@ per fact, and ends with one verdict:
 | `ESCALATE FINDING` | 2 | over 24 hours and Midnight still hasn't seen it, or the chains disagree on the DUST address |
 | `DUST ADDRESS FINDING` | 2 | DUST goes to another DUST address than `--dust` |
 | `NIGHT FINDING` | 2 | no cNIGHT, or cNIGHT Midnight will never count (created before the registration or while two were live) |
-| `SPLIT next` | 2 | registered once and active; the cNIGHT isn't in the planned layout yet. Split soon: DUST generated on the current UTXO decays after the split |
+| `SPLIT next` | 2 | registered once and active; the cNIGHT isn't in the planned layout yet (or, without `--plan`, it is in one UTXO Midnight doesn't count). Split soon: DUST generated on the current UTXO decays after the split |
 | `RAMPING` | 2 | every UTXO counted and generating; says when READY is expected |
+| `GENERATING` | 0 | no `--plan`, and the key's one cNIGHT UTXO (made in or after the registration, as `register` with rotation or the DApp does) is counted and generating. One UTXO backs one DUST coin: one transaction in flight at a time. Split only if you need more |
 | `READY` | 0 | every UTXO counted and at its READY level (with `--plan`, chosen by the estimator's `sizedBy`; without, full cap) |
 | `REGISTRATION ok` | 0 | with `--cardano-only`: registered once and holding cNIGHT |
 
@@ -109,6 +115,44 @@ Where the indexer serves it without a header (Preview's public indexer), `check`
 reads each DUST generation output through the `dustGenerations` subscription
 and compares them one to one with the cNIGHT UTXOs. Elsewhere it uses the
 indexer's totals and says so; set `INDEXER_WS_URL` to try the subscription.
+
+## `register`
+
+```bash
+night-sponsor-kit register stake1… --dust mn_dust1… [--no-rotate] [--ttl-hours 24] [--out register]
+```
+
+Builds an **unsigned** cNgD registration: the mapping validator's output (exactly
+1.58608 ADA, the auth token and the datum for this stake key and DUST address),
+the auth token minted with the script attached, one ADA-only collateral UTXO,
+and the stake key as the only required signer. It refuses if the key already
+has a live registration, and checks every byte before writing (`register.summary.txt`
+lists the checks and what a wallet should show).
+
+**Rotation (the default).** Midnight counts a cNIGHT UTXO only if the key is
+registered when the UTXO is created, and a registration never goes back to
+cNIGHT already held. So `register` spends every cNIGHT UTXO at the stake key and
+re-creates it in the same transaction, back at the address it came from (one
+output per address); Midnight handles the registration first, so the re-created
+cNIGHT counts. Limits:
+
+- about 340 cNIGHT UTXOs fit when they sit at one address, about 50 when each
+  sits at its own address (each then needs its own output and signature). Over
+  that, `register` refuses and says what to do: `--no-rotate`, then `split` once
+  the registration is active;
+- cNIGHT at a script-payment address can't be rotated (the kit can't produce a
+  script's witness): move it to a key address with this stake key first, or use
+  `--no-rotate`.
+
+With `--no-rotate`, no cNIGHT is spent, and the cNIGHT you hold generates no
+DUST until it moves (run `split` once the registration is active).
+
+**Signing.** The payment key of every input (including each address whose cNIGHT
+is re-created) and the **stake key** sign. One CIP-30 `signTx(cbor, true)` call
+returned both on Preprod (1AM). Then `assemble`, which reads Cardano once more:
+it refuses if the key got a live registration meanwhile, or now holds cNIGHT
+the registration doesn't re-create (run `register` again). `--offline` skips that
+read, with a warning.
 
 ## `split`
 
@@ -160,12 +204,15 @@ valid for `--ttl-hours` (24 by default, for custodians who sign later).
 
 ```bash
 night-sponsor-kit assemble split.cbor.hex <witness>… [--out signed]
+night-sponsor-kit assemble register.cbor.hex <witness>… [--offline]
 ```
 
-Combines the unsigned split with the signatures into `signed.cbor.hex` and
-`signed.tx.json` (`Witnessed Tx ConwayEra`). It takes any mix of CIP-30 witness
-sets, cardano-cli or cardano-hw-cli witness files, and signed transactions. It
-needs no keys and no network, and **does not submit**.
+Combines the unsigned split or registration with the signatures into
+`signed.cbor.hex` and `signed.tx.json` (`Witnessed Tx ConwayEra`). It takes any
+mix of CIP-30 witness sets, cardano-cli or cardano-hw-cli witness files, and
+signed transactions. It needs no keys, and **does not submit**. For a split it
+reads no network; for a registration it reads Cardano once (see `register`)
+unless `--offline`.
 
 It refuses (exit 2) a transaction whose id is not the one in
 `split.summary.json`, re-runs the split's checks on it, and refuses a witness

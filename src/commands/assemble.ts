@@ -1,10 +1,19 @@
-// night-sponsor-kit assemble <split.cbor.hex | split.tx.json> <witness>… [--out signed]
-// Combines the unsigned split with witnesses. No keys, no network, no submit.
+// night-sponsor-kit assemble <tx> <witness>… [--out signed] [--offline]
+// Combines an unsigned split or registration with witnesses. No keys, no submit.
+// For a split, no network. For a registration, one read of Koios first (the
+// key must still have no live registration) unless --offline. register-design.md §6.
 import { resolve } from 'node:path';
+import { baseKeyParts } from '../cardano/address.js';
 import { CborError, toHex, txFromParts, txParts } from '../cardano/cbor.js';
-import { checkSplit, minFeeSigned, refOf } from '../cardano/invariants.js';
-import { encodeWitnessSet, keyHashOf, readTx, readWitnesses, txIdOf, verifies, type KeyWitness } from '../cardano/witness.js';
-import { NETWORKS, UsageError, waitText } from '../networks.js';
+import { checkSplit, minFeeSigned, refOf, type StakeUtxo } from '../cardano/invariants.js';
+import { koiosClient, type Ratio } from '../cardano/koios.js';
+import { checkRegister } from '../cardano/register-invariants.js';
+import { cnightUtxos, liveRegistrations, type CnightUtxo, type Registration } from '../cardano/registrations.js';
+import { addKeyWitnesses, encodeWitnessSet, keyHashOf, readTx, readWitnesses, txIdOf, verifies, type KeyWitness, type ReadWitnessOptions } from '../cardano/witness.js';
+import { RemoteError } from '../http.js';
+import { fromBaseUnits } from '../units.js';
+import { NETWORKS, UsageError, waitText, type NetworkConfig } from '../networks.js';
+import { REGISTER_SUMMARY_FORMAT, type RegisterSummary } from '../register/summary.js';
 import { SPLIT_SUMMARY_FORMAT, cliNetwork, summaryUtxos, textEnvelope, type SplitSummary } from '../split/summary.js';
 import type { Deps } from './plan.js';
 
@@ -12,24 +21,62 @@ export interface AssembleOptions {
   summary?: string;
   out?: string;
   force?: boolean;
+  /** register only: skip the online re-check for a live registration. */
+  offline?: boolean;
+  /** Hidden: assemble a SIMULATED register build (the e2e signing dry run). The result is never submittable. */
+  allowSimulated?: boolean;
 }
 
-export interface AssembleDeps extends Pick<Deps, 'log' | 'error' | 'writeFile' | 'fileExists'> {
+export interface AssembleDeps extends Pick<Deps, 'log' | 'error' | 'writeFile' | 'fileExists'>, Partial<Pick<Deps, 'fetcher' | 'env' | 'now'>> {
   readFile: (path: string) => string;
+  /** register's online re-check; replaces the Koios read (tests). */
+  live?: (net: NetworkConfig, credential: string) => Promise<Registration[]>;
+  /** The key's cNIGHT UTXOs now, for a rotating registration's re-check; replaces the Koios read (tests). */
+  cnight?: (net: NetworkConfig, stake: string) => Promise<CnightUtxo[]>;
 }
 
-/** The summary split wrote next to the transaction: split.cbor.hex → split.summary.json. */
+/** The summary split or register wrote next to the transaction: split.cbor.hex → split.summary.json. */
 export function summaryPathFor(txPath: string): string {
   return txPath.replace(/(\.cbor\.hex|\.tx\.json|\.hex|\.json)$/i, '') + '.summary.json';
 }
 
 class Refused extends Error {}
 
+type Reader = (p: string, what: string) => string;
+
+interface Signed {
+  tx: Uint8Array;
+  notes: string[];
+  what: string;
+  after: string[];
+}
+
+/** Every witness must sign txId; witnesses for keys outside `required` are left out with a note. */
+function collectWitnesses(files: string[], read: Reader, txId: string, required: Set<string>, what: string, o: ReadWitnessOptions = {}): { byKey: Map<string, KeyWitness>; notes: string[] } {
+  const byKey = new Map<string, KeyWitness>();
+  const notes: string[] = [];
+  for (const file of files) {
+    const w = readWitnesses(read(file, 'the witness file'), file, o);
+    if (w.signedTxId && w.signedTxId !== txId) throw new Refused(`${file} is a signed transaction with id ${w.signedTxId}, not ${txId}: it was signed for another body.`);
+    if (!w.witnesses.length) throw new Refused(`${file} holds no key witnesses.`);
+    for (const k of w.witnesses) {
+      const hash = keyHashOf(k.vkey);
+      if (!verifies(k, txId)) throw new Refused(`the witness for key ${hash} in ${file} does not sign transaction ${txId}: it is for another transaction, or the signature is bad.`);
+      if (!required.has(hash)) {
+        notes.push(`left out the witness for key ${hash} from ${file}: this ${what} does not need it, and an extra witness would make the fee too low.`);
+        continue;
+      }
+      byKey.set(hash, k);
+    }
+  }
+  return { byKey, notes };
+}
+
 /** Exit codes: 0 written; 2 refused, with the reason; 1 could not run. */
-export function runAssemble(txFile: string, witnessFiles: string[], opts: AssembleOptions, deps: AssembleDeps): number {
+export async function runAssemble(txFile: string, witnessFiles: string[], opts: AssembleOptions, deps: AssembleDeps): Promise<number> {
   try {
     if (!witnessFiles.length) throw new UsageError('give at least one witness file after the transaction file');
-    const read = (p: string, what: string): string => {
+    const read: Reader = (p, what) => {
       try {
         return deps.readFile(resolve(p));
       } catch (e) {
@@ -37,14 +84,17 @@ export function runAssemble(txFile: string, witnessFiles: string[], opts: Assemb
       }
     };
     const summaryPath = opts.summary ?? summaryPathFor(txFile);
-    let summary: SplitSummary;
+    let summary: SplitSummary | RegisterSummary;
     try {
-      summary = JSON.parse(read(summaryPath, 'the split summary')) as SplitSummary;
+      summary = JSON.parse(read(summaryPath, 'the summary')) as SplitSummary | RegisterSummary;
     } catch (e) {
-      if (e instanceof UsageError) throw new UsageError(`${e.message}. assemble needs the summary split wrote (--summary <file>).`);
+      if (e instanceof UsageError) throw new UsageError(`${e.message}. assemble needs the summary split or register wrote (--summary <file>).`);
       throw new UsageError(`${summaryPath} is not JSON`);
     }
-    if (summary.kind !== 'night-sponsor-kit split' || summary.format !== SPLIT_SUMMARY_FORMAT) throw new UsageError(`${summaryPath} is not a night-sponsor-kit split summary (format ${SPLIT_SUMMARY_FORMAT})`);
+    const isSplit = summary.kind === 'night-sponsor-kit split' && summary.format === SPLIT_SUMMARY_FORMAT;
+    const isRegister = summary.kind === 'night-sponsor-kit register' && summary.format === REGISTER_SUMMARY_FORMAT;
+    if (!isSplit && !isRegister) throw new UsageError(`${summaryPath} is not a night-sponsor-kit split summary (format ${SPLIT_SUMMARY_FORMAT}) or register summary (format ${REGISTER_SUMMARY_FORMAT})`);
+    if (opts.offline && isSplit) throw new UsageError('--offline is for a registration; assembling a split never reads the network');
     const net = NETWORKS[summary.network];
     if (!net) throw new UsageError(`${summaryPath} names an unknown network`);
 
@@ -53,76 +103,179 @@ export function runAssemble(txFile: string, witnessFiles: string[], opts: Assemb
     const existing = Object.values(outFiles).filter((f) => deps.fileExists(f));
     if (existing.length && !opts.force) throw new UsageError(`${existing.join(', ')} exist(s). Pass --force to replace, or --out another prefix.`);
 
-    // 1. The body is the one split wrote and checked.
+    // The body is the one split or register wrote and checked.
     const tx = readTx(read(txFile, 'the transaction'), txFile);
-    const parts = txParts(tx);
     const txId = txIdOf(tx);
-    if (txId !== summary.txId) throw new Refused(`${txFile} is not the transaction the summary describes: its id is ${txId}, the summary's is ${summary.txId}. Run split again rather than editing either file.`);
-    const unsigned = txFromParts({ ...parts, witnessSet: Uint8Array.of(0xa0) });
-    const p = summary.params;
-    const params = { minFeeA: BigInt(p.minFeeA), minFeeB: BigInt(p.minFeeB), coinsPerUtxoByte: BigInt(p.coinsPerUtxoByte), maxTxSize: p.maxTxSize, maxValSize: p.maxValSize };
-    const check = checkSplit(unsigned, {
-      net,
-      params,
-      credential: summary.credential,
-      utxos: new Map(summaryUtxos(summary).map((u) => [refOf(u), u])),
-      n: summary.plan.utxoCount,
-      planSizes: summary.sizesStar.map((s) => BigInt(s)),
-    });
-    if (check.failures.length || !check.split) throw new Refused(`the transaction fails split's checks:\n${check.failures.map((f) => `  - ${f}`).join('\n')}`);
-    const required = new Set(check.split.signers);
+    if (txId !== summary.txId) throw new Refused(`${txFile} is not the transaction the summary describes: its id is ${txId}, the summary's is ${summary.txId}. Run ${isSplit ? 'split' : 'register'} again rather than editing either file.`);
 
-    // 2. Every witness signs this transaction.
-    const byKey = new Map<string, KeyWitness>();
-    const notes: string[] = [];
-    for (const file of witnessFiles) {
-      const w = readWitnesses(read(file, 'the witness file'), file);
-      if (w.signedTxId && w.signedTxId !== txId) throw new Refused(`${file} is a signed transaction with id ${w.signedTxId}, not ${txId}: it was signed for another body.`);
-      if (!w.witnesses.length) throw new Refused(`${file} holds no key witnesses.`);
-      for (const k of w.witnesses) {
-        const hash = keyHashOf(k.vkey);
-        if (!verifies(k, txId)) throw new Refused(`the witness for key ${hash} in ${file} does not sign transaction ${txId}: it is for another transaction, or the signature is bad.`);
-        if (!required.has(hash)) {
-          notes.push(`left out the witness for key ${hash} from ${file}: this split does not need it, and an extra witness would make the fee too low.`);
-          continue;
-        }
-        byKey.set(hash, k);
-      }
-    }
-    const missing = [...required].filter((h) => !byKey.has(h));
-    if (missing.length) {
-      const where = summary.inputs.filter((i) => missing.includes(i.paymentKey)).map((i) => `${i.ref} at ${i.address}`);
-      throw new Refused(`missing the signature of payment key(s) ${missing.join(', ')}, which spend(s) ${where.join('; ')}. Sign with that key too and pass its witness.`);
-    }
+    const signed = isSplit
+      ? assembleSplit(tx, txId, summary as SplitSummary, net, witnessFiles, read)
+      : await assembleRegister(tx, txId, summary as RegisterSummary, net, witnessFiles, read, opts, deps);
 
-    // 3. The signed transaction: the same body bytes, the new witness set.
-    const signed = txFromParts({ ...parts, witnessSet: encodeWitnessSet([...byKey.values()]) });
-    if (txIdOf(signed) !== txId) throw new Error('the signed transaction id changed; this is a bug');
-    const fee = minFeeSigned(unsigned.length, byKey.size, params);
-    if (signed.length !== fee.bytes) throw new Error(`the signed size ${signed.length} differs from the size the fee was computed for (${fee.bytes}); this is a bug`);
-
-    deps.writeFile(outFiles.cbor, `${toHex(signed)}\n`);
-    deps.writeFile(outFiles.envelope, textEnvelope('Witnessed Tx ConwayEra', signed));
-    for (const n of notes) deps.log(`NOTE: ${n}`);
-    deps.log(`ASSEMBLED ${txId}: ${byKey.size} of ${required.size} payment-key signature(s), ${signed.length} bytes, valid until ${summary.ttl.time}.`);
+    deps.writeFile(outFiles.cbor, `${toHex(signed.tx)}\n`);
+    deps.writeFile(outFiles.envelope, textEnvelope('Witnessed Tx ConwayEra', signed.tx));
+    for (const n of signed.notes) deps.log(`NOTE: ${n}`);
+    deps.log(`ASSEMBLED ${txId}: ${signed.what}, ${signed.tx.length} bytes, valid until ${summary.ttl.time}.`);
     deps.log(`Wrote ${outFiles.cbor} and ${outFiles.envelope}. Nothing was submitted.`);
     deps.log(`Submit with your wallet's submitTx, \`cardano-cli conway transaction submit --tx-file ${out}.tx.json ${cliNetwork(summary.network)}\`, or any submit API.`);
-    deps.log(`Then run \`night-sponsor-kit check ${summary.stake}\`. Midnight sees the new UTXOs ${waitText(net)} after the split's block, and counts their DUST from that block. Do not register again.`);
+    for (const l of signed.after) deps.log(l);
     return 0;
   } catch (e) {
-    if (e instanceof Refused) {
+    if (e instanceof Refused || e instanceof CborError) {
       deps.error(`ASSEMBLE REFUSED: ${e.message}`);
       return 2;
     }
-    if (e instanceof CborError) {
-      deps.error(`ASSEMBLE REFUSED: ${e.message}`);
-      return 2;
-    }
-    if (e instanceof UsageError) {
+    if (e instanceof UsageError || e instanceof RemoteError) {
       deps.error(`could not run: ${e.message}`);
       return 1;
     }
     deps.error(`could not run: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
     return 1;
   }
+}
+
+function assembleSplit(tx: Uint8Array, txId: string, summary: SplitSummary, net: NetworkConfig, files: string[], read: Reader): Signed {
+  const parts = txParts(tx);
+  const unsigned = txFromParts({ ...parts, witnessSet: Uint8Array.of(0xa0) });
+  const p = summary.params;
+  const params = { minFeeA: BigInt(p.minFeeA), minFeeB: BigInt(p.minFeeB), coinsPerUtxoByte: BigInt(p.coinsPerUtxoByte), maxTxSize: p.maxTxSize, maxValSize: p.maxValSize };
+  const check = checkSplit(unsigned, {
+    net,
+    params,
+    credential: summary.credential,
+    utxos: new Map(summaryUtxos(summary).map((u) => [refOf(u), u])),
+    n: summary.plan.utxoCount,
+    planSizes: summary.sizesStar.map((s) => BigInt(s)),
+  });
+  if (check.failures.length || !check.split) throw new Refused(`the transaction fails split's checks:\n${check.failures.map((f) => `  - ${f}`).join('\n')}`);
+  const required = new Set(check.split.signers);
+
+  const { byKey, notes } = collectWitnesses(files, read, txId, required, 'split');
+  const missing = [...required].filter((h) => !byKey.has(h));
+  if (missing.length) {
+    const where = summary.inputs.filter((i) => missing.includes(i.paymentKey)).map((i) => `${i.ref} at ${i.address}`);
+    throw new Refused(`missing the signature of payment key(s) ${missing.join(', ')}, which spend(s) ${where.join('; ')}. Sign with that key too and pass its witness.`);
+  }
+
+  // The same body bytes, the new witness set.
+  const signed = txFromParts({ ...parts, witnessSet: encodeWitnessSet([...byKey.values()]) });
+  if (txIdOf(signed) !== txId) throw new Error('the signed transaction id changed; this is a bug');
+  const fee = minFeeSigned(unsigned.length, byKey.size, params);
+  if (signed.length !== fee.bytes) throw new Error(`the signed size ${signed.length} differs from the size the fee was computed for (${fee.bytes}); this is a bug`);
+  return {
+    tx: signed,
+    notes,
+    what: `${byKey.size} of ${required.size} payment-key signature(s)`,
+    after: [`Then run \`night-sponsor-kit check ${summary.stake}\`. Midnight sees the new UTXOs ${waitText(net)} after the split's block, and counts their DUST from that block. Do not register again.`],
+  };
+}
+
+/** The UTXOs a register summary recorded: its inputs (the collateral is always one of them). */
+export function registerSummaryUtxos(s: RegisterSummary): StakeUtxo[] {
+  return s.inputs.map((i) => {
+    const [tx, ix] = i.ref.split('#');
+    return { tx, ix: Number(ix), address: i.address, lovelace: BigInt(i.lovelace), assets: i.assets.map((a) => ({ policy: a.policy, name: a.name, quantity: BigInt(a.quantity) })), time: 0, referenceScript: false };
+  });
+}
+
+/** The summary writes prices as "num/den". */
+function fraction(s: string): Ratio {
+  const m = /^(\d+)\/(\d+)$/.exec(s);
+  if (!m || m[2] === '0') throw new UsageError(`the summary's price "${s}" is not a fraction`);
+  return { num: BigInt(m[1]), den: BigInt(m[2]) };
+}
+
+const paymentKeyOf = (address: string): string | undefined => {
+  const p = baseKeyParts(address);
+  return p.kind === 'base-key' ? p.payment : undefined;
+};
+
+async function assembleRegister(tx: Uint8Array, txId: string, summary: RegisterSummary, net: NetworkConfig, files: string[], read: Reader, opts: AssembleOptions, deps: AssembleDeps): Promise<Signed> {
+  if (summary.simulated && opts.allowSimulated) deps.log(`SIMULATED: ${summary.simulated} The signed result spends an input that does not exist; never submit it.`);
+  else if (summary.simulated) throw new Refused(`${txId} is a SIMULATED build (${summary.simulated}). It spends an input that does not exist, so it is never signed for real or submitted. Run register against a funded key.`);
+  const parts = txParts(tx);
+  const p = summary.params;
+  const pl = p.plutus;
+  const params = {
+    minFeeA: BigInt(p.minFeeA), minFeeB: BigInt(p.minFeeB), coinsPerUtxoByte: BigInt(p.coinsPerUtxoByte), maxTxSize: p.maxTxSize, maxValSize: p.maxValSize,
+    plutus: {
+      priceMem: fraction(pl.priceMem), priceStep: fraction(pl.priceStep), collateralPercent: pl.collateralPercent, maxCollateralInputs: pl.maxCollateralInputs,
+      maxTxExMem: BigInt(pl.maxTxExMem), maxTxExSteps: BigInt(pl.maxTxExSteps), costModelV3: pl.costModelV3,
+    },
+  };
+
+  // 1. register's invariants, again, offline: the unsigned transaction against the inputs the summary recorded.
+  const check = checkRegister(tx, {
+    net,
+    params,
+    credential: summary.credential,
+    dustKey: summary.dustKey,
+    utxos: new Map(registerSummaryUtxos(summary).map((u) => [refOf(u), u])),
+    tipSlot: p.tipSlot,
+    // Summaries from before rotation have no field: those registrations never rotated.
+    rotate: summary.rotate ?? false,
+  });
+  if (check.failures.length || !check.register) throw new Refused(`the transaction fails register's checks:\n${check.failures.map((f) => `  - ${f}`).join('\n')}`);
+  const reg = check.register;
+
+  // 2. Still valid.
+  const now = (deps.now ?? (() => new Date()))();
+  if (now.getTime() >= Date.parse(summary.ttl.time)) throw new Refused(`the transaction expired at ${summary.ttl.time} (slot ${summary.ttl.slot}); the chain would reject it. Run register again.`);
+
+  // 3. Witnesses: every payment key that spends an input, and the stake key.
+  const { byKey, notes } = collectWitnesses(files, read, txId, new Set(reg.signers), 'registration', { scripts: true });
+  const missing: string[] = [];
+  if (!byKey.has(summary.credential)) {
+    missing.push(`the stake key ${summary.credential} (${summary.stake}): it is the registration's required signer, and the script checks it. Sign with the stake key too (cardano-cli: --signing-key-file stake.skey; a CIP-30 wallet adds it for a transaction that names it as a required signer)`);
+  }
+  const missingPay = reg.signers.filter((h) => h !== summary.credential && !byKey.has(h));
+  if (missingPay.length) {
+    const where = summary.inputs.filter((i) => missingPay.includes(paymentKeyOf(i.address) ?? '')).map((i) => `${i.ref} at ${i.address}`);
+    missing.push(`payment key(s) ${missingPay.join(', ')}, which spend(s) ${where.join('; ')}`);
+  }
+  if (missing.length) throw new Refused(`missing the signature of ${missing.join('; and of ')}. Pass every witness; nothing was written.`);
+
+  // 4. Online: the key must still have no live registration (the second half of the lock).
+  const after: string[] = [];
+  if (opts.offline) {
+    deps.log(`WARNING: --offline: did not check Cardano ${summary.network} for a registration made since register ran (${summary.createdAt}). If this key was registered anywhere else meanwhile, submitting this one makes a duplicate, which stops all DUST generation for the key. Run \`night-sponsor-kit check ${summary.stake}\` before you submit.`);
+  } else {
+    let live: Registration[];
+    let heldNow: CnightUtxo[] = [];
+    try {
+      const koios = (): ReturnType<typeof koiosClient> => koiosClient(deps.fetcher ?? ((u, i) => fetch(u, i)), net, deps.env ?? process.env);
+      live = deps.live ? await deps.live(net, summary.credential) : await liveRegistrations(koios(), net, summary.credential);
+      if (summary.rotate) heldNow = deps.cnight ? await deps.cnight(net, summary.stake) : await cnightUtxos(koios(), net, [summary.stake]);
+    } catch (e) {
+      if (!(e instanceof RemoteError)) throw e;
+      throw new UsageError(`${e.message}. assemble reads Cardano once to make sure the key still has no live registration${summary.rotate ? ' and no cNIGHT the registration does not re-create' : ''}. Retry, or pass --offline and run \`night-sponsor-kit check ${summary.stake}\` yourself before you submit.`);
+    }
+    if (live.some((r) => r.tx === txId)) throw new Refused(`this registration (${txId}) is already on chain. Do not submit it again, and do not register again. Run \`night-sponsor-kit check ${summary.stake}\`.`);
+    if (live.length) {
+      throw new Refused(`stake key ${summary.stake} now has ${live.length === 1 ? 'a live registration' : `${live.length} live registrations`} on Cardano ${summary.network} (${live.map((r) => `${r.tx}#${r.ix}`).join(', ')}), made after register ran. Submitting this one would make a duplicate, which stops all DUST generation for the key. Nothing was written. Run \`night-sponsor-kit check ${summary.stake}\`.`);
+    }
+    if (summary.rotate) {
+      const rotated = new Set(summary.rotated ?? []);
+      const missed = heldNow.filter((u) => u.star > 0n && !rotated.has(u.ref));
+      if (missed.length) {
+        throw new Refused(`stake key ${summary.stake} now holds ${missed.length} cNIGHT UTXO(s) this registration does not re-create (${missed.map((u) => `${u.ref}, ${fromBaseUnits(u.star, 6)} NIGHT`).join('; ')}), received after register ran. Midnight would never count that cNIGHT. Nothing was written. Run \`night-sponsor-kit register\` again: the new build re-creates all of it.`);
+      }
+    }
+    after.push(`Checked Cardano ${summary.network} just now: the key still has no live registration${summary.rotate ? ', and every cNIGHT UTXO it holds is re-created by this registration' : ''}. Submit soon, and do not register it anywhere else until this transaction is on chain or has expired.`);
+  }
+
+  // 5. The same body; the script and redeemer bytes kept; the key witnesses added.
+  const signed = txFromParts({ ...parts, witnessSet: addKeyWitnesses(parts.witnessSet, [...byKey.values()]) });
+  if (txIdOf(signed) !== txId) throw new Error('the signed transaction id changed; this is a bug');
+  if (signed.length !== reg.signedBytes) {
+    // checkRegister computed signedBytes (and the fee) with placeholder witnesses of the real size.
+    throw new Error(`the signed size ${signed.length} differs from the size the fee was computed for (${reg.signedBytes}); this is a bug`);
+  }
+  // The script data hash covers the redeemer bytes: the unsigned set's entries must end the signed set unchanged.
+  const ws = txParts(signed).witnessSet;
+  const kept = parts.witnessSet.subarray(1);
+  if (Buffer.compare(Buffer.from(ws.subarray(ws.length - kept.length)), Buffer.from(kept)) !== 0) throw new Error('the script or redeemer bytes changed; this is a bug');
+
+  after.push(`Then run \`night-sponsor-kit check ${summary.stake}\`. Midnight applies the registration ${waitText(net)} after its block; \`check\` says SPLIT next when it has. Do not register again.`);
+  return { tx: signed, notes, what: `${byKey.size - 1} payment-key and 1 stake-key signature(s)`, after };
 }

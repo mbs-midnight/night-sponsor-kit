@@ -119,6 +119,26 @@ export function dustPayloadOf(addr: string, net: NetworkConfig): { payload: stri
   return { payload: hex(d.bytes) };
 }
 
+/**
+ * Why a DUST key payload cannot go in a registration, or undefined. The payload is
+ * the ledger's SCALE-compact encoding of the DUST public key: a length byte whose
+ * low two bits are 11 and whose upper six give the count of key bytes minus 4,
+ * then the key, little-endian, with leading zero bytes trimmed. About 0.8 % of
+ * wallets have a key shorter than 32 bytes, so 32- and 31-byte payloads are
+ * genuine. The validator and the Midnight node take at most 33 bytes
+ * (register-design.md §10, decision 5).
+ */
+export function dustKeyIssue(payload: string): string | undefined {
+  if (!/^(?:[0-9a-f]{2})+$/.test(payload)) return 'the DUST key is not hex';
+  const n = payload.length / 2;
+  if (n > 33) return `the DUST key is ${n} bytes; a registration carries at most 33`;
+  const b = parseInt(payload.slice(0, 2), 16);
+  if ((b & 3) !== 3) return `the DUST key's first byte (0x${payload.slice(0, 2)}) is not the length byte a DUST address carries`;
+  const says = (b >> 2) + 4;
+  if (says !== n - 1) return `the DUST key's length byte says ${says} key bytes follow, but ${n - 1} do`;
+  return undefined;
+}
+
 /** The network a decoded stake key belongs to, given the user's --network (testnets share id 0). */
 export function networkForKey(key: { mainnet: boolean }, given: string | undefined): { net?: NetworkKey; error?: string; usage?: string } {
   const g = given?.toLowerCase();
@@ -154,6 +174,13 @@ export function baseKeyParts(addr: string): AddressParts {
   if (type === 2) return { kind: 'other', error: 'its stake part is a script, not a key' };
   if (type !== 0 || d.bytes.length !== 57) return { kind: 'other', error: 'not a base address' };
   return { kind: 'base-key', networkId, payment: hex(d.bytes.slice(1, 29)), stake: hex(d.bytes.slice(29, 57)) };
+}
+
+/** The stake key hash of a base address whose payment part is a script (header type 1), else undefined. */
+export function scriptPaymentStakeOf(addr: string): string | undefined {
+  const d = bech32Decode(addr);
+  if (!d || d.encoding !== 'bech32' || !/^addr(_test)?$/.test(d.hrp) || d.bytes.length !== 57 || d.bytes[0] >> 4 !== 1) return undefined;
+  return hex(d.bytes.slice(29, 57));
 }
 
 /** A base address (key payment, key stake) from its parts. */

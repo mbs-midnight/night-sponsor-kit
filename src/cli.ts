@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// night-sponsor-kit: plan, check and split cNIGHT for a DUST sponsor. Never handles keys.
+// night-sponsor-kit: plan, check, register and split cNIGHT for a DUST sponsor. Never handles keys.
 import { Command, Option } from 'commander';
 import { realDeps, runPlan } from './commands/plan.js';
 import { readFileUtf8, runCheck } from './commands/check.js';
 import { runSplit } from './commands/split.js';
 import { runAssemble } from './commands/assemble.js';
+import { runRegister } from './commands/register.js';
 import { DEFAULT_ESTIMATOR_BASE } from './estimator/client.js';
 import { KIT_VERSION } from './plan/model.js';
 
@@ -41,6 +42,21 @@ program
   });
 
 program
+  .command('register')
+  .description('Build an UNSIGNED cNgD registration (stake key → DUST address) that a custodian, cardano-cli or a hardware wallet can sign. Refuses if the key is already registered. Never asks for keys, never signs, never submits.')
+  .argument('<address>', 'the stake address (stake1…) or a base address carrying it (addr1q…)')
+  .requiredOption('--dust <address>', 'the DUST address to register (mn_dust1…, mn_dust_preprod1…)')
+  .option('--network <network>', 'mainnet, preprod or preview (testnet addresses need it; default: $NETWORK)')
+  .option('--ttl-hours <hours>', 'hours the transaction stays valid, for custodians who sign later', '24')
+  .option('--out <prefix>', 'output file prefix: <prefix>.cbor.hex, .tx.json, .summary.txt, .summary.json', 'register')
+  .option('--no-rotate', 'leave existing cNIGHT where it is (default: re-create it in the registration so Midnight counts it). Without rotation, cNIGHT held before the registration generates nothing until it moves')
+  .option('--force', 'replace the output files if they exist')
+  .addHelpText('after', '\nReads Koios, and has the script evaluated by Ogmios through Koios (read-only). Environment: KOIOS_URL, KOIOS_TOKEN.\nExit codes: 0 written; 2 refused (the reason is printed); 1 could not run.')
+  .action(async (address: string, opts: { dust?: string; network?: string; ttlHours?: string; out?: string; force?: boolean; rotate?: boolean }) => {
+    process.exitCode = await runRegister(address, opts, { ...realDeps(), readFile: readFileUtf8 });
+  });
+
+program
   .command('split')
   .description("Build an UNSIGNED transaction that splits the stake key's cNIGHT into the plan's equal UTXOs. Never asks for keys, never signs, never submits.")
   .argument('<address>', 'the registered stake address (stake1…) or a base address carrying it (addr1q…)')
@@ -58,15 +74,17 @@ program
 
 program
   .command('assemble')
-  .description('Combine the unsigned split with witnesses (CIP-30 witness sets, cardano-cli or cardano-hw-cli witness files, or a signed transaction) into signed.cbor.hex and signed.tx.json. No keys, no network, no submit.')
-  .argument('<tx>', 'split.cbor.hex or split.tx.json')
+  .description('Combine an unsigned split or registration with witnesses (CIP-30 witness sets, cardano-cli or cardano-hw-cli witness files, or a signed transaction) into signed.cbor.hex and signed.tx.json. No keys, no submit. For a registration it first reads Cardano once: the key must still have no live registration.')
+  .argument('<tx>', 'split.cbor.hex, register.cbor.hex, or their .tx.json')
   .argument('<witness...>', 'one or more witness files')
-  .option('--summary <file>', 'the split summary (default: <tx prefix>.summary.json)')
+  .option('--summary <file>', 'the split or register summary (default: <tx prefix>.summary.json)')
   .option('--out <prefix>', 'output file prefix', 'signed')
+  .option('--offline', 'registration only: skip the check for a registration made since register ran (prints a warning)')
   .option('--force', 'replace the output files if they exist')
-  .addHelpText('after', '\nExit codes: 0 written; 2 refused (the reason is printed); 1 could not run.')
-  .action((tx: string, witnesses: string[], opts: { summary?: string; out?: string; force?: boolean }) => {
-    process.exitCode = runAssemble(tx, witnesses, opts, { ...realDeps(), readFile: readFileUtf8 });
+  .addOption(new Option('--allow-simulated').hideHelp())
+  .addHelpText('after', '\nEnvironment (registration, unless --offline): KOIOS_URL, KOIOS_TOKEN.\nExit codes: 0 written; 2 refused (the reason is printed); 1 could not run.')
+  .action(async (tx: string, witnesses: string[], opts: { summary?: string; out?: string; force?: boolean; offline?: boolean; allowSimulated?: boolean }) => {
+    process.exitCode = await runAssemble(tx, witnesses, opts, { ...realDeps(), readFile: readFileUtf8 });
   });
 
 await program.parseAsync();

@@ -204,7 +204,7 @@ export function buildPlan(est: Estimate, ctx: PlanContext): Plan {
   const at = (h: number): string => iso(new Date(start.getTime() + h * 3_600_000));
   const timeline: TimelineStep[] = [
     { step: 1, name: 'Fund the stake key', earliest: at(0), addsHours: 0, endsWhen: `the stake key holds ${fromBaseUnits(totalStar, 6)} cNIGHT and at least ${fromBaseUnits(total, 6)} ADA` },
-    { step: 2, name: 'Register once in the cNgD DApp', earliest: at(0), addsHours: 0, endsWhen: 'exactly one live registration for the stake key on Cardano' },
+    { step: 2, name: 'Register once with `night-sponsor-kit register` (or in the cNgD DApp)', earliest: at(0), addsHours: 0, endsWhen: 'exactly one live registration for the stake key on Cardano' },
     { step: 3, name: 'Registration becomes active on Midnight', earliest: at(wait), addsHours: wait, endsWhen: 'the Midnight indexer reports the stake key registered, following that registration' },
     { step: 4, name: 'Split: sign and submit', earliest: at(wait), addsHours: 0, endsWhen: `${n} equal cNIGHT UTXOs at the stake key, all created after the registration` },
     { step: 5, name: 'Split becomes active on Midnight', earliest: at(2 * wait), addsHours: wait, endsWhen: 'Midnight counts all the cNIGHT the stake key holds, with DUST counted from the split\'s block' },
@@ -215,7 +215,7 @@ export function buildPlan(est: Estimate, ctx: PlanContext): Plan {
   ];
 
   warnings.push(
-    { code: 'splitSoon', message: 'Split soon after the registration becomes active. The DApp moves all your cNIGHT into one UTXO when you register; the split spends it, and any DUST already generated on it starts decaying.' },
+    { code: 'splitSoon', message: 'Split soon after the registration becomes active. Registering re-creates your cNIGHT (`register` puts it back at the same addresses, one UTXO per address; the DApp moves it all into one UTXO), so Midnight counts it; the split spends those UTXOs, and any DUST already generated on them starts decaying.' },
     { code: 'perUtxoCoinMeasured', message: 'Each cNIGHT UTXO backs its own DUST coin, and so adds one transaction in flight: measured on Preview on 2026-12-13 (10 coins, 10 transactions in flight, the 11th refused; docs/e2e-preview.md), not on Mainnet.' },
     { code: 'readyMeaning', message: 'READY means Midnight is generating the DUST. A wallet shows it only on wallet SDK 2.x with an indexer on 4.4.101 or later.' },
     { code: 'doNotRegisterTwice', message: 'Register exactly once. A second registration for the same stake key stops DUST generation for both. If the DApp seems stuck, run `night-sponsor-kit check` instead of registering again.' },
