@@ -33,7 +33,7 @@ const safe = (n: bigint, what: string): number => {
 export function ogmiosUtxo(u: StakeUtxo): unknown {
   const value: Record<string, Record<string, number>> = { ada: { lovelace: safe(u.lovelace, 'a lovelace amount') } };
   for (const a of u.assets) (value[a.policy] ??= {})[a.name] = safe(a.quantity, 'a token quantity');
-  return { transaction: { id: u.tx }, index: u.ix, address: u.address, value };
+  return { transaction: { id: u.tx }, index: u.ix, address: u.address, value, ...(u.datum ? { datum: u.datum } : {}) };
 }
 
 export function koiosEvaluator(koios: KoiosClient): Evaluator {

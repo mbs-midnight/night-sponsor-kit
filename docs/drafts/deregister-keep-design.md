@@ -1,6 +1,7 @@
 # Design: `deregister --keep`, one transaction back to exactly one registration
 
-Status: decisions reviewed 2026-12-18 (§10); the limits measured the same day (§3a). No code yet. It follows `register-design.md`, whose
+Status: approved 2026-12-18 (decisions in §10, limits measured in §3a); implemented on branch
+`deregister-design`. The preprod run with key D is to come (§7). It follows `register-design.md`, whose
 machinery it reuses: collateral, the two-step evaluation, the script data hash, the
 invariants, the summary, rotation and `assemble`.
 
@@ -141,9 +142,13 @@ after every other input, which is the worst case for the spends (below).
 - **The units, not the size, bind first, and the rotated UTXOs drive them.** Each spend looks
   its own input up in the input list (`must_find`, line 142), and the burn folds over every
   input (lines 76–87). Fitted from the runs above (mainnet, memory):
-  - a spend costs about 74,350 + 4,194 × (its input's position in the sorted list);
-  - the burn costs about 35,090 + 5,718 × (number of inputs);
-  - the model gives 15.57 M for 12 removed and 240 rotated (15.58 M measured).
+  - a spend costs about 78,544 mem and 25.07 M steps, plus 4,194 mem and 2.625 M steps per
+    position of its input in the sorted list (0-based);
+  - the burn costs about 35,088 mem and 11.8 M steps, plus 5,718 mem and 3.28 M steps per
+    input;
+  - the model gives 15.57 M mem for 12 removed and 240 rotated (15.58 M measured).
+  - The builder's per-redeemer ceiling is 2× this model at the transaction's input count
+    (`spendCeiling`, `burnCeiling` in `src/cardano/deregister-tx.ts`).
 - **The frontier for 12 removals is about 255 rotated cNIGHT UTXOs at one address** (mainnet
   memory, 16.5 M). With fewer removals, size binds first, at `register`'s rotation limit
   (about 340 at one address, about 50 at separate addresses).
@@ -153,8 +158,9 @@ after every other input, which is the worst case for the spends (below).
   - rotating: "`--no-rotate`, then `split` once Midnight shows the key registered" (the same
     advice as `register`; without rotation, 12 removals take 8.8 %);
   - without rotation, and still over (it would take about 60 removals, which no key has):
-    "run `deregister --keep` again; each run removes as many as fit". The key stays
-    duplicated until the last run, so rotate only in that last run.
+    **as built, it refuses and asks for the key's count to be reported.** Removing in
+    several runs needs a way to choose which registrations each run removes, which the
+    design didn't specify; it can be added if such a key ever appears.
 
 ## 4. Refusals
 

@@ -7,8 +7,10 @@ import { baseKeyParts } from '../cardano/address.js';
 import { CborError, toHex, txFromParts, txParts } from '../cardano/cbor.js';
 import { checkSplit, minFeeSigned, refOf, type StakeUtxo } from '../cardano/invariants.js';
 import { koiosClient, type Ratio } from '../cardano/koios.js';
+import { checkDeregister } from '../cardano/deregister-invariants.js';
 import { checkRegister } from '../cardano/register-invariants.js';
-import { cnightUtxos, liveRegistrations, type CnightUtxo, type Registration } from '../cardano/registrations.js';
+import { cnightUtxos, liveRegistrations, registrationUtxos, type CnightUtxo, type Registration, type RegistrationUtxo } from '../cardano/registrations.js';
+import { DEREGISTER_SUMMARY_FORMAT, type DeregisterSummary } from '../deregister/summary.js';
 import { addKeyWitnesses, encodeWitnessSet, keyHashOf, readTx, readWitnesses, txIdOf, verifies, type KeyWitness, type ReadWitnessOptions } from '../cardano/witness.js';
 import { RemoteError } from '../http.js';
 import { fromBaseUnits } from '../units.js';
@@ -33,6 +35,8 @@ export interface AssembleDeps extends Pick<Deps, 'log' | 'error' | 'writeFile' |
   live?: (net: NetworkConfig, credential: string) => Promise<Registration[]>;
   /** The key's cNIGHT UTXOs now, for a rotating registration's re-check; replaces the Koios read (tests). */
   cnight?: (net: NetworkConfig, stake: string) => Promise<CnightUtxo[]>;
+  /** deregister's online re-check: the key's live registrations now; replaces the Koios read (tests). */
+  registrations?: (net: NetworkConfig, credential: string) => Promise<{ live: RegistrationUtxo[]; tokenless: string[] }>;
 }
 
 /** The summary split or register wrote next to the transaction: split.cbor.hex → split.summary.json. */
@@ -84,16 +88,17 @@ export async function runAssemble(txFile: string, witnessFiles: string[], opts: 
       }
     };
     const summaryPath = opts.summary ?? summaryPathFor(txFile);
-    let summary: SplitSummary | RegisterSummary;
+    let summary: SplitSummary | RegisterSummary | DeregisterSummary;
     try {
-      summary = JSON.parse(read(summaryPath, 'the summary')) as SplitSummary | RegisterSummary;
+      summary = JSON.parse(read(summaryPath, 'the summary')) as SplitSummary | RegisterSummary | DeregisterSummary;
     } catch (e) {
       if (e instanceof UsageError) throw new UsageError(`${e.message}. assemble needs the summary split or register wrote (--summary <file>).`);
       throw new UsageError(`${summaryPath} is not JSON`);
     }
     const isSplit = summary.kind === 'night-sponsor-kit split' && summary.format === SPLIT_SUMMARY_FORMAT;
     const isRegister = summary.kind === 'night-sponsor-kit register' && summary.format === REGISTER_SUMMARY_FORMAT;
-    if (!isSplit && !isRegister) throw new UsageError(`${summaryPath} is not a night-sponsor-kit split summary (format ${SPLIT_SUMMARY_FORMAT}) or register summary (format ${REGISTER_SUMMARY_FORMAT})`);
+    const isDeregister = summary.kind === 'night-sponsor-kit deregister' && summary.format === DEREGISTER_SUMMARY_FORMAT;
+    if (!isSplit && !isRegister && !isDeregister) throw new UsageError(`${summaryPath} is not a night-sponsor-kit split summary (format ${SPLIT_SUMMARY_FORMAT}), register summary (format ${REGISTER_SUMMARY_FORMAT}) or deregister summary (format ${DEREGISTER_SUMMARY_FORMAT})`);
     if (opts.offline && isSplit) throw new UsageError('--offline is for a registration; assembling a split never reads the network');
     const net = NETWORKS[summary.network];
     if (!net) throw new UsageError(`${summaryPath} names an unknown network`);
@@ -106,11 +111,13 @@ export async function runAssemble(txFile: string, witnessFiles: string[], opts: 
     // The body is the one split or register wrote and checked.
     const tx = readTx(read(txFile, 'the transaction'), txFile);
     const txId = txIdOf(tx);
-    if (txId !== summary.txId) throw new Refused(`${txFile} is not the transaction the summary describes: its id is ${txId}, the summary's is ${summary.txId}. Run ${isSplit ? 'split' : 'register'} again rather than editing either file.`);
+    if (txId !== summary.txId) throw new Refused(`${txFile} is not the transaction the summary describes: its id is ${txId}, the summary's is ${summary.txId}. Run ${isSplit ? 'split' : isRegister ? 'register' : 'deregister'} again rather than editing either file.`);
 
     const signed = isSplit
       ? assembleSplit(tx, txId, summary as SplitSummary, net, witnessFiles, read)
-      : await assembleRegister(tx, txId, summary as RegisterSummary, net, witnessFiles, read, opts, deps);
+      : isRegister
+        ? await assembleRegister(tx, txId, summary as RegisterSummary, net, witnessFiles, read, opts, deps)
+        : await assembleDeregister(tx, txId, summary as DeregisterSummary, net, witnessFiles, read, opts, deps);
 
     deps.writeFile(outFiles.cbor, `${toHex(signed.tx)}\n`);
     deps.writeFile(outFiles.envelope, textEnvelope('Witnessed Tx ConwayEra', signed.tx));
@@ -175,6 +182,14 @@ export function registerSummaryUtxos(s: RegisterSummary): StakeUtxo[] {
   return s.inputs.map((i) => {
     const [tx, ix] = i.ref.split('#');
     return { tx, ix: Number(ix), address: i.address, lovelace: BigInt(i.lovelace), assets: i.assets.map((a) => ({ policy: a.policy, name: a.name, quantity: BigInt(a.quantity) })), time: 0, referenceScript: false };
+  });
+}
+
+/** The registrations a deregister summary recorded, with value and datum. */
+export function deregisterSummaryRegistrations(s: DeregisterSummary): RegistrationUtxo[] {
+  return s.registrations.map((r) => {
+    const [tx, ix] = r.ref.split('#');
+    return { tx, ix: Number(ix), time: Math.floor(Date.parse(r.time) / 1000), dust: r.dustKey, address: r.address, lovelace: BigInt(r.lovelace), assets: r.assets.map((a) => ({ policy: a.policy, name: a.name, quantity: BigInt(a.quantity) })), datum: r.datum };
   });
 }
 
@@ -277,5 +292,87 @@ async function assembleRegister(tx: Uint8Array, txId: string, summary: RegisterS
   if (Buffer.compare(Buffer.from(ws.subarray(ws.length - kept.length)), Buffer.from(kept)) !== 0) throw new Error('the script or redeemer bytes changed; this is a bug');
 
   after.push(`Then run \`night-sponsor-kit check ${summary.stake}\`. Midnight applies the registration ${waitText(net)} after its block; \`check\` says SPLIT next when it has. Do not register again.`);
+  return { tx: signed, notes, what: `${byKey.size - 1} payment-key and 1 stake-key signature(s)`, after };
+}
+
+async function assembleDeregister(tx: Uint8Array, txId: string, summary: DeregisterSummary, net: NetworkConfig, files: string[], read: Reader, opts: AssembleOptions, deps: AssembleDeps): Promise<Signed> {
+  if (summary.simulated && opts.allowSimulated) deps.log(`SIMULATED: ${summary.simulated} The signed result spends inputs that do not exist; never submit it.`);
+  else if (summary.simulated) throw new Refused(`${txId} is a SIMULATED build (${summary.simulated}). It spends inputs that do not exist, so it is never signed for real or submitted.`);
+  const parts = txParts(tx);
+  const p = summary.params;
+  const pl = p.plutus;
+  const params = {
+    minFeeA: BigInt(p.minFeeA), minFeeB: BigInt(p.minFeeB), coinsPerUtxoByte: BigInt(p.coinsPerUtxoByte), maxTxSize: p.maxTxSize, maxValSize: p.maxValSize,
+    plutus: {
+      priceMem: fraction(pl.priceMem), priceStep: fraction(pl.priceStep), collateralPercent: pl.collateralPercent, maxCollateralInputs: pl.maxCollateralInputs,
+      maxTxExMem: BigInt(pl.maxTxExMem), maxTxExSteps: BigInt(pl.maxTxExSteps), costModelV3: pl.costModelV3,
+    },
+  };
+  const recorded = deregisterSummaryRegistrations(summary);
+
+  // 1. The invariants again, offline, against what the summary recorded.
+  const check = checkDeregister(tx, {
+    net, params, credential: summary.credential, keep: summary.keep,
+    registrations: new Map(recorded.map((r) => [refOf(r), r])),
+    utxos: new Map(registerSummaryUtxos(summary as unknown as RegisterSummary).map((u) => [refOf(u), u])),
+    tipSlot: p.tipSlot, rotate: summary.rotate,
+  });
+  if (check.failures.length || !check.deregister) throw new Refused(`the transaction fails deregister's checks:\n${check.failures.map((f) => `  - ${f}`).join('\n')}`);
+  const dereg = check.deregister;
+
+  // 2. Still valid.
+  const now = (deps.now ?? (() => new Date()))();
+  if (now.getTime() >= Date.parse(summary.ttl.time)) throw new Refused(`the transaction expired at ${summary.ttl.time} (slot ${summary.ttl.slot}); the chain would reject it. Run deregister again.`);
+
+  // 3. Witnesses: every payment key that spends an input, and the stake key.
+  const { byKey, notes } = collectWitnesses(files, read, txId, new Set(dereg.signers), 'deregistration', { scripts: true });
+  const missing: string[] = [];
+  if (!byKey.has(summary.credential)) missing.push(`the stake key ${summary.credential} (${summary.stake}): it is the required signer, and the script checks it for every registration removed. Sign with the stake key too (cardano-cli: --signing-key-file stake.skey; a CIP-30 wallet adds it for a transaction that names it as a required signer)`);
+  const missingPay = dereg.signers.filter((h) => h !== summary.credential && !byKey.has(h));
+  if (missingPay.length) {
+    const where = summary.inputs.filter((i) => missingPay.includes(paymentKeyOf(i.address) ?? '')).map((i) => `${i.ref} at ${i.address}`);
+    missing.push(`payment key(s) ${missingPay.join(', ')}, which spend(s) ${where.join('; ')}`);
+  }
+  if (missing.length) throw new Refused(`missing the signature of ${missing.join('; and of ')}. Pass every witness; nothing was written.`);
+
+  // 4. Online: the key's registrations must be exactly as recorded.
+  const after: string[] = [];
+  if (opts.offline) {
+    deps.log(`WARNING: --offline: did not check Cardano ${summary.network} for registrations made or removed since deregister ran (${summary.createdAt}). A registration made meanwhile would stay live and leave the key duplicated. Run \`night-sponsor-kit check ${summary.stake}\` before you submit.`);
+  } else {
+    let live: RegistrationUtxo[];
+    let heldNow: CnightUtxo[] = [];
+    try {
+      const koios = (): ReturnType<typeof koiosClient> => koiosClient(deps.fetcher ?? ((u, i) => fetch(u, i)), net, deps.env ?? process.env);
+      live = (deps.registrations ? await deps.registrations(net, summary.credential) : await registrationUtxos(koios(), net, summary.credential)).live;
+      if (summary.rotate) heldNow = deps.cnight ? await deps.cnight(net, summary.stake) : await cnightUtxos(koios(), net, [summary.stake]);
+    } catch (e) {
+      if (!(e instanceof RemoteError)) throw e;
+      throw new UsageError(`${e.message}. assemble reads Cardano once to make sure the key's registrations are as deregister recorded them. Retry, or pass --offline and run \`night-sponsor-kit check ${summary.stake}\` yourself before you submit.`);
+    }
+    const nowRefs = new Set(live.map(refOf));
+    const removedRefs = summary.registrations.filter((r) => r.status === 'REMOVED').map((r) => r.ref);
+    const gone = removedRefs.filter((r) => !nowRefs.has(r));
+    if (gone.length === removedRefs.length && nowRefs.has(summary.keep) && nowRefs.size === 1) throw new Refused(`the registrations this transaction removes are already gone, and ${summary.keep} is the key's only registration: this transaction (or another removal) is already on chain. Do not submit it. Run \`night-sponsor-kit check ${summary.stake}\`.`);
+    if (!nowRefs.has(summary.keep)) throw new Refused(`the registration to keep, ${summary.keep}, is no longer live: it was removed after deregister ran. Nothing was written. Run \`night-sponsor-kit check ${summary.stake}\`, then deregister again with a live registration to keep.`);
+    if (gone.length) throw new Refused(`registration(s) ${gone.join(', ')} were removed after deregister ran, so this transaction would fail. Nothing was written. Run deregister again.`);
+    const added = live.filter((r) => !summary.registrations.some((x) => x.ref === refOf(r)));
+    if (added.length) throw new Refused(`stake key ${summary.stake} has ${added.length} new registration(s) since deregister ran (${added.map(refOf).join(', ')}). This transaction would leave ${1 + added.length} live, still duplicated. Nothing was written. Run deregister again; do not register again.`);
+    if (summary.rotate) {
+      const rotated = new Set(summary.rotated);
+      const missed = heldNow.filter((u) => u.star > 0n && !rotated.has(u.ref));
+      if (missed.length) throw new Refused(`stake key ${summary.stake} now holds ${missed.length} cNIGHT UTXO(s) this transaction does not re-create (${missed.map((u) => `${u.ref}, ${fromBaseUnits(u.star, 6)} NIGHT`).join('; ')}). Midnight would not count that cNIGHT. Nothing was written. Run deregister again: the new build re-creates all of it.`);
+    }
+    after.push(`Checked Cardano ${summary.network} just now: the key's ${summary.registrations.length} registrations are as recorded${summary.rotate ? ', and every cNIGHT UTXO it holds is re-created by this transaction' : ''}. Submit soon; do not register or remove registrations anywhere else until this transaction is on chain or has expired.`);
+  }
+
+  // 5. The same body; the script and redeemer bytes kept; the key witnesses added.
+  const signed = txFromParts({ ...parts, witnessSet: addKeyWitnesses(parts.witnessSet, [...byKey.values()]) });
+  if (txIdOf(signed) !== txId) throw new Error('the signed transaction id changed; this is a bug');
+  if (signed.length !== dereg.signedBytes) throw new Error(`the signed size ${signed.length} differs from the size the fee was computed for (${dereg.signedBytes}); this is a bug`);
+  const ws = txParts(signed).witnessSet;
+  const kept = parts.witnessSet.subarray(1);
+  if (Buffer.compare(Buffer.from(ws.subarray(ws.length - kept.length)), Buffer.from(kept)) !== 0) throw new Error('the script or redeemer bytes changed; this is a bug');
+  after.push(`Then run \`night-sponsor-kit check ${summary.stake}\`. Midnight applies the removal ${waitText(net)} after its block; the re-created cNIGHT counts from that block. Do not register again.`);
   return { tx: signed, notes, what: `${byKey.size - 1} payment-key and 1 stake-key signature(s)`, after };
 }

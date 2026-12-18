@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { KoiosClient } from '../src/cardano/koios.js';
-import { credentialsForDust, liveRegistrations } from '../src/cardano/registrations.js';
+import { credentialsForDust, liveRegistrations, registrationUtxos } from '../src/cardano/registrations.js';
 import { registrationDatumHex, validatorHash } from '../src/cardano/sizing.js';
 import { NETWORKS } from '../src/networks.js';
 
@@ -34,5 +34,19 @@ describe('registrations at the mapping validator', () => {
     expect(await liveRegistrations(k, net, cred('33'))).toHaveLength(0);
     expect(await credentialsForDust(k, net, dust('d1'), cred('11'))).toEqual([cred('22')]);
     expect(k.calls).toEqual(['/address_info']);
+  });
+});
+
+describe('registrationUtxos: what deregister spends', () => {
+  it('returns each live registration with its value and datum, and lists tokenless look-alikes apart', async () => {
+    const withValue = (r: ReturnType<typeof row>) => ({ ...r, address: net.mappingValidator, value: '1586080' });
+    const k = fakeKoios([withValue(row('a1', cred('11'), dust('d1'))), withValue(row('b2', cred('11'), dust('d2'))), withValue(row('c3', cred('22'), dust('d1'))), withValue(row('e4', cred('11'), dust('d1'), false))]);
+    const { live, tokenless } = await registrationUtxos(k, net, cred('11'));
+    expect(live.map((r) => r.tx)).toEqual(['a1'.repeat(32), 'b2'.repeat(32)]);
+    expect(live[0].lovelace).toBe(1_586_080n);
+    expect(live[0].datum).toBe(registrationDatumHex(Buffer.from(cred('11'), 'hex'), Buffer.from(dust('d1'), 'hex')));
+    expect(live[1].dust).toBe(dust('d2'));
+    expect(live[0].assets).toEqual([{ policy: validatorHash(net), name: '', quantity: 1n }]);
+    expect(tokenless).toEqual([`${'e4'.repeat(32)}#0`]);
   });
 });

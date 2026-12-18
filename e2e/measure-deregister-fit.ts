@@ -112,11 +112,12 @@ for (const c of cases) {
   for (let i = 0; i < 6 && est.fee !== fee; i++) { fee = est.fee; est = signedSizeAndFee(build(declared, fee), 2, params, total); }
   const pct = (a: bigint, b: bigint) => ((Number(a) / Number(b)) * 100).toFixed(1);
   const sMem = spends.map((x) => x.budget.memory);
+  const sSteps = spends.map((x) => x.budget.cpu);
   console.log([
     `${net.key} removed=${c.removed} rotated=${c.rotated}:`,
     `${est.bytes} bytes of ${params.maxTxSize} (${pct(BigInt(est.bytes), BigInt(params.maxTxSize))} %);`,
     `units +5 %: mem ${total.mem} of ${plutus.maxTxExMem} (${pct(total.mem, plutus.maxTxExMem)} %), steps ${total.steps} of ${plutus.maxTxExSteps} (${pct(total.steps, plutus.maxTxExSteps)} %);`,
-    `per spend mem ${Math.min(...sMem)}–${Math.max(...sMem)}, burn mem ${mint.budget.memory} steps ${mint.budget.cpu};`,
+    `per spend mem ${Math.min(...sMem)}–${Math.max(...sMem)} steps ${Math.min(...sSteps)}–${Math.max(...sSteps)}, burn mem ${mint.budget.memory} steps ${mint.budget.cpu};`,
     `fee ${(Number(fee) / 1e6).toFixed(6)} ADA`,
   ].join(' '));
 }

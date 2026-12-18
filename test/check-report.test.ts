@@ -305,3 +305,18 @@ describe('generating outputs pair with cNIGHT UTXOs by reference', () => {
     expect(lines.some((l) => /one to one, by amount and creation time/.test(l))).toBe(true);
   });
 });
+
+describe('duplicate registrations: the measured wording and the fix', () => {
+  it('points to deregister --keep with the live registrations, and says only what was measured', () => {
+    const f = get('registration-duplicates');
+    const r = run('registration-duplicates');
+    const v = verdictLine(r.lines);
+    expect(r.verdict).toBe('REGISTRATION FINDING');
+    expect(v).toMatch(/cNIGHT created or moved while the key has two or more live registrations doesn't count/);
+    expect(v).toMatch(/night-sponsor-kit deregister \S+ --keep <one of /);
+    for (const l of f.facts.live) expect(v).toContain(`${l.tx}#${l.ix}`);
+    expect(v).toMatch(/runbook is the alternative/);
+    // From the node source only, never in check's output (deregister-keep-design.md §2, §8).
+    expect(v).not.toMatch(/keeps generating|until spent|no DUST is generated from any/);
+  });
+});

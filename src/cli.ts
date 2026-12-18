@@ -6,6 +6,7 @@ import { readFileUtf8, runCheck } from './commands/check.js';
 import { runSplit } from './commands/split.js';
 import { runAssemble } from './commands/assemble.js';
 import { runRegister } from './commands/register.js';
+import { runDeregister } from './commands/deregister.js';
 import { DEFAULT_ESTIMATOR_BASE } from './estimator/client.js';
 import { KIT_VERSION } from './plan/model.js';
 
@@ -57,6 +58,21 @@ program
   });
 
 program
+  .command('deregister')
+  .description('Build an UNSIGNED transaction that removes every live registration of a stake key except the one you keep, in one transaction, so Midnight counts the key again. Never removes the last registration. Never asks for keys, never signs, never submits.')
+  .argument('<address>', 'the stake address (stake1…) or a base address carrying it (addr1q…)')
+  .requiredOption('--keep <tx#ix>', 'the registration to keep (`check` lists the live ones)')
+  .option('--network <network>', 'mainnet, preprod or preview (testnet addresses need it; default: $NETWORK)')
+  .option('--ttl-hours <hours>', 'hours the transaction stays valid, for custodians who sign later', '24')
+  .option('--out <prefix>', 'output file prefix: <prefix>.cbor.hex, .tx.json, .summary.txt, .summary.json', 'deregister')
+  .option('--no-rotate', 'leave the cNIGHT where it is (default: re-create it in this transaction so Midnight counts it). Without rotation, cNIGHT created or moved while the key had two or more registrations stays uncounted until it moves')
+  .option('--force', 'replace the output files if they exist')
+  .addHelpText('after', '\nReads Koios, and has the scripts evaluated by Ogmios through Koios (read-only). Environment: KOIOS_URL, KOIOS_TOKEN.\nExit codes: 0 written; 2 refused (the reason is printed); 1 could not run.')
+  .action(async (address: string, opts: { keep?: string; network?: string; ttlHours?: string; out?: string; force?: boolean; rotate?: boolean }) => {
+    process.exitCode = await runDeregister(address, opts, { ...realDeps(), readFile: readFileUtf8 });
+  });
+
+program
   .command('split')
   .description("Build an UNSIGNED transaction that splits the stake key's cNIGHT into the plan's equal UTXOs. Never asks for keys, never signs, never submits.")
   .argument('<address>', 'the registered stake address (stake1…) or a base address carrying it (addr1q…)')
@@ -74,12 +90,12 @@ program
 
 program
   .command('assemble')
-  .description('Combine an unsigned split or registration with witnesses (CIP-30 witness sets, cardano-cli or cardano-hw-cli witness files, or a signed transaction) into signed.cbor.hex and signed.tx.json. No keys, no submit. For a registration it first reads Cardano once: the key must still have no live registration.')
-  .argument('<tx>', 'split.cbor.hex, register.cbor.hex, or their .tx.json')
+  .description('Combine an unsigned split, registration or deregistration with witnesses (CIP-30 witness sets, cardano-cli or cardano-hw-cli witness files, or a signed transaction) into signed.cbor.hex and signed.tx.json. No keys, no submit. For a registration or deregistration it first reads Cardano once: the key\'s registrations must be as the summary recorded.')
+  .argument('<tx>', 'split.cbor.hex, register.cbor.hex, deregister.cbor.hex, or their .tx.json')
   .argument('<witness...>', 'one or more witness files')
-  .option('--summary <file>', 'the split or register summary (default: <tx prefix>.summary.json)')
+  .option('--summary <file>', 'the split, register or deregister summary (default: <tx prefix>.summary.json)')
   .option('--out <prefix>', 'output file prefix', 'signed')
-  .option('--offline', 'registration only: skip the check for a registration made since register ran (prints a warning)')
+  .option('--offline', 'registration or deregistration only: skip the online re-check of the key\'s registrations (prints a warning)')
   .option('--force', 'replace the output files if they exist')
   .addOption(new Option('--allow-simulated').hideHelp())
   .addHelpText('after', '\nEnvironment (registration, unless --offline): KOIOS_URL, KOIOS_TOKEN.\nExit codes: 0 written; 2 refused (the reason is printed); 1 could not run.')

@@ -90,7 +90,7 @@ export interface BuiltRegister {
 const big = (n: bigint): CSL.BigNum => CSL.BigNum.from_str(n.toString());
 const ceilDiv = (a: bigint, b: bigint): bigint => (a + b - 1n) / b;
 
-function value(lovelace: bigint, assets: Asset[]): CSL.Value {
+export function value(lovelace: bigint, assets: Asset[]): CSL.Value {
   if (!assets.length) return CSL.Value.new(big(lovelace));
   const ma = CSL.MultiAsset.new();
   const byPolicy = new Map<string, Asset[]>();
