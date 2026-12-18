@@ -6,11 +6,14 @@
 # Expected, not findings: WAIT FINDING; Midnight "registered" with rate 0 before the
 # key's split is observed (cNIGHT created before the registration is never counted).
 # Stops watching a key at SPLIT next (expected for a key whose cNIGHT predates its
-# registration), at RAMPING or READY (generating), or at any other finding.
+# registration), at GENERATING, RAMPING or READY (generating), or at any other finding.
+# GENERATING is check's verdict for one counted cNIGHT UTXO with no plan given: the key
+# generates, and needs a split only for more than one transaction in flight.
 # A key given as <stake address>=generate (a registration that rotated its cNIGHT) is
-# watched until Midnight counts NIGHT for it: SPLIT next doesn't stop it (without a plan,
-# check calls one cNIGHT UTXO "SPLIT next" whether or not it generates).
-# Gives up after MAX_HOURS. Logs every run to e2e/out/watch/.
+# watched until Midnight counts NIGHT for it, and stops at GENERATING, RAMPING or READY.
+# SPLIT next stops it as a finding: since GENERATING, check says SPLIT next for such a
+# key only when its cNIGHT is not counted.
+# Gives up after MAX_HOURS. Logs every run to OUT (default e2e/out/watch/).
 # The indexer credential comes from the env file through node's --env-file; never printed.
 # Usage: caffeinate -i e2e/watch-activation.sh <env file> <start, e.g. 2026-12-18T01:30:00> <stake address>[=generate]...
 set -uo pipefail
@@ -18,7 +21,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(dirname "$HERE")"
 envfile="${1:?env file}"; start="${2:?start time (UTC)}"; shift 2
 INTERVAL="${INTERVAL:-900}"; MAX_HOURS="${MAX_HOURS:-24}"
-out="$REPO/e2e/out/watch"; mkdir -p "$out"
+out="${OUT:-$REPO/e2e/out/watch}"; mkdir -p "$out"
 summary="$out/summary.log"
 startEpoch=$(date -j -u -f %Y-%m-%dT%H:%M:%S "$start" +%s)
 endEpoch=$((startEpoch + MAX_HOURS * 3600))
@@ -49,15 +52,18 @@ while (( ${#keys[@]} > 0 )); do
       log "${tag}… registered, rate 0: expected until the key's split is observed"
     fi
     if [[ "$mode" == generate ]]; then
-      if [[ -f "$out/$tag.generating" ]]; then log "${tag}… stopped watching: generating (rotated at registration; no split needed)"
-      elif [[ "$verdict" == "WAIT FINDING:"* || "$verdict" == "SPLIT next:"* ]]; then remaining+=("$entry")
-      else log "${tag}… stopped watching: FINDING ${verdict%%:*}"; fi
+      case "$verdict" in
+        "WAIT FINDING:"*) remaining+=("$entry") ;;
+        "GENERATING:"*|"RAMPING:"*|"READY:"*) log "${tag}… stopped watching: ${verdict%%:*} (rotated at registration; no split needed)" ;;
+        "SPLIT next:"*) log "${tag}… stopped watching: FINDING SPLIT next (a rotated key whose cNIGHT Midnight does not count)" ;;
+        *) log "${tag}… stopped watching: FINDING ${verdict%%:*}" ;;
+      esac
       continue
     fi
     case "$verdict" in
       "WAIT FINDING:"*) remaining+=("$entry") ;;
       "SPLIT next:"*) log "${tag}… stopped watching: SPLIT next (expected; split it, then watch again)" ;;
-      "RAMPING:"*|"READY:"*) log "${tag}… stopped watching: ${verdict%%:*} (generating)" ;;
+      "GENERATING:"*|"RAMPING:"*|"READY:"*) log "${tag}… stopped watching: ${verdict%%:*} (generating)" ;;
       *) log "${tag}… stopped watching: FINDING ${verdict%%:*}" ;;
     esac
   done
