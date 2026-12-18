@@ -369,7 +369,7 @@ cardano-cli witnesses in Docker (offline), `assemble` with its online re-check, 
   file, the assembled file, and the Koios response.
 - The two witness keys hash to the payment key and the stake key; the cNIGHT UTXO was not spent.
 - `check` then shows exactly one live registration to DUST address A. Midnight activation
-  (≥ 12 h) is still to be checked, with the preprod indexer.
+  (≥ 12 h): see the results below.
 
 **Key A split, before activation (2026-12-17; SPEC §9 item 9):** `split --allow-before-active`
 with a preprod `call_typical:1000` plan; cardano-cli witness in Docker (offline, payment key
@@ -414,13 +414,43 @@ browser console, `assemble` on the returned witness set with its online re-check
 - The id was the same at the build, in cardano-cli's reading of the signed file, and in the Koios
   response. The datum holds address B's 32-byte payload; the cNIGHT UTXO was not spent.
 - `check` then shows exactly one live registration to DUST address B. Midnight activation (no
-  earlier than 2026-12-18 02:58:30Z) is still to be checked: it is the first real check that
+  earlier than 2026-12-18 02:58:30Z): see the results below. It's the first real check that
   Midnight generates DUST for a short key registered through the kit.
+
+**Results, preprod, night of 2026-12-17 to 18** (`e2e/watch-activation.sh`, `check` every 15 min
+from 01:30Z with the preprod indexer; each time is the first poll that showed it, so the event
+was in the 15 minutes before):
+
+| Key | Predicted | Observed | Late by |
+|---|---|---|---|
+| A, registration active | from 01:33:52Z | 03:01:55Z (after 02:46:38Z) | 1.2–1.5 h |
+| A, split's 10 UTXOs counted | from 03:29:58Z | 04:48:48Z (after 04:33:35Z), RAMPING | 1.1–1.3 h |
+| B, registration active | from 02:58:30Z | 04:18:19Z (after 04:03:03Z), rate 0, SPLIT next | 1.1–1.3 h |
+| C, registration active and counted | from 03:59:20Z | 05:19:07Z (after 05:04:01Z) | 1.1–1.3 h |
+
+- **Every prediction about *what* happens held:**
+  - Key A, split before activation, never passed through SPLIT next. It went from WAIT to
+    RAMPING with all 1,000 NIGHT counted (29.7612 DUST per hour).
+  - Key B, the 32-byte DUST key, activated to the right DUST address, with rate 0 and SPLIT
+    next, because its only cNIGHT predates the registration (`handle_create`). That's the short
+    key confirmed end to end through the kit. It still needs its split.
+  - Key C, rotated in the registration, was counted at the same poll that first showed it
+    registered: 1,000 NIGHT, 29.7612 DUST per hour, with no split. Rotation works.
+- **Counting starts at the block, as the source says.** Generated DUST ÷ rate gives the hour
+  generation started: key A 395.9893 ÷ 29.7612 = 13.31 h before 04:48:48Z, which is 15:30:28Z
+  (split block 15:29:58Z); key C 396.551456 ÷ 29.7612 = 13.32 h before 05:19:07Z, which is
+  15:59:39Z (registration block 15:59:20Z). Both are within a minute of the block, so the
+  extra hour is in when Midnight shows the event, not in when it counts from.
+- **What missed: the 12 h is a minimum, and preprod ran 1.1–1.5 h past it**, the same for all
+  four events. `check` handled it: it stayed at WAIT and said to escalate only 24 h after the block.
+  The extra hour was not investigated.
+- On this branch, `check` called key C SPLIT next (generating, one UTXO, no plan). The
+  GENERATING verdict (merged after this run) says that instead.
 
 ## 7. Test plan
 
 Preview is gone (since 2026-12-15), so this runs on **preprod**:
-- 12 h minimum wait (the DApp's figure; unmeasured on preprod);
+- 12 h minimum wait (the DApp's figure); measured on preprod 2026-12-18 at 13.1–13.5 h;
 - the Midnight indexer is Blockfrost-only, so `check` needs `INDEXER_AUTH_HEADER` from your
   environment. I don't handle that value.
 
@@ -590,8 +620,8 @@ hash, the summary and `assemble`.
      `--no-rotate`, then `split` once the registration is active.
    - **`assemble`'s online re-check** also reads the key's cNIGHT UTXOs and refuses one the
      summary didn't rotate (received after `register` ran): run `register` again.
-   - **Still open:** a preprod measurement with key C (cNIGHT held before registering,
-     rotated by `register`), to confirm it counts from the registration's block.
+   - **Measured 2026-12-18 with key C** (cNIGHT held before registering, rotated by
+     `register`): it counts from the registration's block (§6, results).
    - `register --split plan.json` (rotate straight into the plan's layout) may come later.
 2. **Required signers: the stake key only.** The payment key signs anyway for the inputs.
 3. **`assemble` re-checks online by default**; `--offline` skips it, with a warning.
