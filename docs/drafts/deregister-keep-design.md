@@ -1,6 +1,6 @@
 # Design: `deregister --keep`, one transaction back to exactly one registration
 
-Status: draft for review, 2026-12-18. No code yet. It follows `register-design.md`, whose
+Status: decisions reviewed 2026-12-18 (§10); the limits measured the same day (§3a). No code yet. It follows `register-design.md`, whose
 machinery it reuses: collateral, the two-step evaluation, the script data hash, the
 invariants, the summary, rotation and `assemble`.
 
@@ -83,16 +83,18 @@ What follows for `--keep`:
    one and re-created the cNIGHT (`844bcf65#0`); that UTXO generated from the removal's
    block, 18:04:46 (`e2e-preview.md` §4). Rotation in a registration was measured on preprod
    on 2026-12-18 (key C).
-3. **cNIGHT counted before the key became duplicated keeps generating, to the DUST key it was
-   created under, until it's spent.** No removal or extra registration stops it, because
-   neither reaches the ledger. Rotation spends it and re-creates it under the kept
+3. **From the source, not measured: cNIGHT counted before the key became duplicated keeps
+   generating, to the DUST key it was created under, until it's spent.** No removal or extra
+   registration stops it, because neither reaches the ledger. Rotation spends it and re-creates it under the kept
    registration's DUST key, so after `--keep` every UTXO generates to one DUST address. This
    is from the source and not measured: every duplicate we've seen was built by the DApp,
    which rotates, and that spends the counted UTXOs.
 
-Point 3 also means `check`'s REGISTRATION FINDING overstates the effect: "no DUST is generated
-from any of them" holds for duplicates the DApp made (which is all the duplicates we've seen)
-but not for one made without moving cNIGHT. The wording is changed in §8; the verdict is not.
+Point 3 also means `check`'s REGISTRATION FINDING says more than is measured: "no DUST is
+generated from any of them" holds for duplicates the DApp made (which is all the duplicates
+we've seen), but the source says it wouldn't hold for one made without moving cNIGHT. `check`
+will say only the measured part (§8). Point 3 stays in this document, marked as from the
+source; it doesn't go into `check`'s output.
 
 ## 3. The transaction
 
@@ -106,16 +108,53 @@ but not for one made without moving cNIGHT. The wording is changed in §8; the v
 | Required signers | The stake key only | `check_auth` on each removed datum (all the same key) |
 | Collateral, return, total | As `register` | — |
 | TTL | Tip + `--ttl-hours`, default 24 h | As `register` and `split` |
-| Execution units | Ogmios `evaluateTransaction` through Koios, twice, +5 %, as `register`; the 10× ceiling applies to **each** redeemer | k − 1 spends and a burn each run the script |
+| Execution units | Ogmios `evaluateTransaction` through Koios, twice, +5 %, as `register`. Each redeemer has a ceiling of **2× the cost model in §3a for its transaction's input count**, and the total must fit the network's per-transaction maximum | `register`'s fixed ceiling (800,000 mem per redeemer) is too low here: one spend measured up to 1.57 M mem with 343 rotated UTXOs |
 | Withdrawals, certificates, reference inputs, metadata | None | — |
 
-**Limits.** The size limit and the units limit both grow with k and with the rotated UTXOs.
-As for `register`, I'll measure the largest k that fits with the builder on mainnet and
-preprod parameters, with and without rotation, and refuse above it with what to do. The
-target is the mainnet maximum on 2026-12-12, 13 registrations (12 removed). If it doesn't fit,
-the refusal says to run `deregister --keep` again; each run removes as many as fit. The kept
-registration stays and the key stays duplicated until the last run, so rotate only in the
-last run: an earlier run refuses rotation, with that reason.
+### 3a. Limits, measured 2026-12-18
+
+`e2e/measure-deregister-fit.ts` builds synthetic deregistrations, with every input
+fabricated and passed to Ogmios as `additionalUtxo`. It evaluates the real validators through
+Koios's keyless `/ogmios` endpoint on each network's current parameters: read-only, nothing
+signed or submitted. Units are declared +5 %, signed with 2 keys. The registrations sort
+after every other input, which is the worst case for the spends (below).
+
+| Network | Removed | Rotated cNIGHT UTXOs (one address) | Signed size | Mem (of the maximum) | Steps (of the maximum) | Fee |
+|---|---|---|---|---|---|---|
+| mainnet | 1 | 1 | 3,990 B (24 %) | 146 k (0.9 %) | 55 M (0.5 %) | 0.343 ADA |
+| mainnet | **12** | 0 | 4,441 B (27 %) | 1.45 M (8.8 %) | 0.59 G (5.9 %) | 0.477 ADA |
+| mainnet | **12** | 10 | 4,910 B (30 %) | 2.04 M (12.4 %) | 0.96 G (9.6 %) | 0.558 ADA |
+| preprod | **12** | 10 | 4,877 B (30 %) | 2.04 M (11.7 %) | 0.95 G (9.5 %) | 0.556 ADA |
+| mainnet | 12 | 100 | 8,167 B (50 %) | 7.34 M (44.5 %) | 4.24 G (42.4 %) | 1.244 ADA |
+| mainnet | 12 | 200 | 11,767 B (72 %) | 13.2 M (80.1 %) | 7.89 G (78.9 %) | 2.005 ADA |
+| mainnet | 12 | 240 | 13,207 B (81 %) | 15.6 M (94.4 %) | 9.36 G (93.6 %) | 2.310 ADA |
+| mainnet | 12 | 343 | 16,928 B (103 %) | 21.6 M (131 %) | 13.1 G (131 %) | refused |
+| mainnet | 24 | 10 | 5,571 B (34 %) | 4.61 M (28.0 %) | 2.26 G (22.6 %) | 0.829 ADA |
+| mainnet | 43 | 10 | 6,617 B (40 %) | 9.98 M (60.5 %) | 5.13 G (51.3 %) | 1.393 ADA |
+| mainnet | 1 | 343 | 16,312 B (99.6 %) | 3.71 M (22.5 %) | 2.17 G (21.7 %) | 1.244 ADA |
+| mainnet | 2 | 343 | 16,368 B (99.9 %) | 5.31 M (32.2 %) | 3.16 G (31.6 %) | 1.410 ADA |
+| mainnet | 4 | 343 | 16,480 B (100.6 %) | 8.54 M (51.8 %) | 5.13 G (51.3 %) | refused (size) |
+
+- **13 registrations fit: removing 12, the mainnet maximum on 2026-12-12, takes 9–12 % of the
+  units budget and 30 % of the size** with up to 10 rotated UTXOs. Preview's 44 (43 removed)
+  also fits, at 61 % of the memory.
+- **The units, not the size, bind first, and the rotated UTXOs drive them.** Each spend looks
+  its own input up in the input list (`must_find`, line 142), and the burn folds over every
+  input (lines 76–87). Fitted from the runs above (mainnet, memory):
+  - a spend costs about 74,350 + 4,194 × (its input's position in the sorted list);
+  - the burn costs about 35,090 + 5,718 × (number of inputs);
+  - the model gives 15.57 M for 12 removed and 240 rotated (15.58 M measured).
+- **The frontier for 12 removals is about 255 rotated cNIGHT UTXOs at one address** (mainnet
+  memory, 16.5 M). With fewer removals, size binds first, at `register`'s rotation limit
+  (about 340 at one address, about 50 at separate addresses).
+- **Over a limit, the evaluation decides; no constant is hard-coded.** The builder evaluates,
+  and refuses if the declared total exceeds the network's maximum or the signed size exceeds
+  16,384 bytes:
+  - rotating: "`--no-rotate`, then `split` once Midnight shows the key registered" (the same
+    advice as `register`; without rotation, 12 removals take 8.8 %);
+  - without rotation, and still over (it would take about 60 removals, which no key has):
+    "run `deregister --keep` again; each run removes as many as fit". The key stays
+    duplicated until the last run, so rotate only in that last run.
 
 ## 4. Refusals
 
@@ -133,7 +172,8 @@ Read from Koios, as `check` and `register` do, before anything is built:
    ever found: it can't be counted as a registration, so the kit leaves it alone and says
    so. It isn't spent, and the burn counts only what's spent.
 6. **Rotation** refusals, as for `register`: cNIGHT at a script-payment address; over the
-   size or units limit (`--no-rotate`, then `split` once Midnight shows the key registered).
+   size or units limit (§3a: `--no-rotate`, then `split` once Midnight shows the key
+   registered).
 7. **No ADA-only UTXO for collateral and the fee**, at a payment key of this stake key.
 
 **What `--keep` doesn't decide for you.** The kit doesn't pick the registration to keep. The
@@ -201,6 +241,17 @@ re-check** (default; `--offline` skips it, with a warning), one Koios read befor
 duplicates come from the cNgD DApp, the way they arise in the wild: it misses an existing
 registration when a different Midnight wallet is connected (`cngd-dapp-registration-lock.md`)
 and offers to register again.
+**The preprod DApp, confirmed 2026-12-18:** `https://midnight-dust-preprod.nethermind.dev/`
+(`https://dust.preprod.midnight.network` answers 410, "decommissioned", and points there).
+- Its `/api/runtime-config` says `CARDANO_NET: "Preprod"`, with the cNIGHT policy
+  `d2dbff62…f68af1` and an empty asset name, as the kit has.
+- Its JS bundle (`_next/static/chunks/531-9acd8a48fd0d0563.js`) carries two validators and
+  picks one with `"Mainnet" === CARDANO_NET ? <mainnet> : <the other>`. The other is
+  **byte for byte the `compiledCode` of `cnight_generates_dust.else`** in
+  midnight-reserve-contracts `deployed-scripts/preprod/plutus.json` at `bf22706`: 3,179 bytes,
+  PlutusV3, hash `7e69087d98fac5869eac14e13dfb6f98228c41e638aa2a59d1f85e9c`, the kit's
+  preprod validator. The mainnet one hashes to `73e4aea3…f4e5`, also the kit's.
+
 1. **Key D**, a fresh 1AM account funded with tADA and tcNIGHT: `register` with the kit
    (rotating). Wait until `check` says GENERATING.
 2. In the cNgD DApp on preprod, connect a different Midnight wallet and register the same
@@ -227,9 +278,11 @@ registration, so I'd rather leave it alone.)
 
 - **`check`'s REGISTRATION FINDING** points to the fix:
   `night-sponsor-kit deregister <stake> --keep <tx#ix>` (the live registrations are listed
-  above it), with the runbook kept as the alternative. Its first sentence becomes: "Midnight
-  counts no cNIGHT created while the key has two or more registrations, so no new DUST
-  generation starts" (§2, point 3), instead of "no DUST is generated from any of them".
+  above it), with the runbook kept as the alternative. Its first sentence says only what was
+  measured: "cNIGHT created or moved while the key has two or more live registrations doesn't
+  count." That replaces "no DUST is generated from any of them". §2 point 3 (counted cNIGHT
+  keeps generating until spent) stays in this document, as from the source, and isn't in
+  `check`'s output.
 - **`check`'s NIGHT FINDING** for cNIGHT created in a duplicate window, now with one
   registration: unchanged ("run split again"). `--keep`'s rotation is what makes it rare.
 - **SPEC:** a §4b for `deregister --keep`; F3 gains the removal case; the out-of-scope list
@@ -245,19 +298,13 @@ registration, so I'd rather leave it alone.)
   own design (what the user expects to stop, and when) and isn't needed to fix duplicates.
 - **`update`** (change the DUST address), as in register design §8.
 
-## 10. Decisions for review
+## 10. Decisions (review of 2026-12-18)
 
-1. **Rotate by default, with `--no-rotate`**, as in `register`. Rotation is what makes the
-   key generate again in one transaction (§2). Recommended.
-2. **`--keep` is required; no default.** An alternative is to default to the oldest
-   registration when every live one names the same DUST address (389 of the 466 mainnet
-   keys). Recommended: required, because naming the registration is the whole decision and
-   the summary shows the choice.
-3. **Over the limit: refuse, and say to run it again (rotating only in the last run).** The
-   alternative is splitting the work into several transactions automatically. Recommended:
-   refuse, because each transaction is signed separately anyway. The measurement may show
-   13 fits, and then this never fires on today's mainnet.
-4. **The preprod test: a fresh key D with two extra DApp registrations** (§7), rather than
-   key C.
-5. **`check`'s duplicate wording** (§8): the change to "no new DUST generation starts", in
-   the same PR.
+1. **Rotate by default, with `--no-rotate`**, as in `register`. Agreed.
+2. **`--keep` is required; no default.** Agreed.
+3. **Over a limit: refuse and say what to do; no automatic splitting into several
+   transactions.** Agreed. The measurement (§3a) shows 12 removals fit, so this fires only for
+   a key with about 255 or more cNIGHT UTXOs (rotating) or about 60 removals (not).
+4. **The preprod test: a fresh key D**, with two extra registrations from the cNgD DApp on
+   preprod, now confirmed (§7). Agreed.
+5. **`check`'s duplicate wording**, in the same PR, saying only the measured part (§8). Agreed.
