@@ -33,7 +33,7 @@ source wins and this table is updated.
 |---|---|---|
 | F1 | cNIGHT is registered per Cardano **stake key**. A registration is a UTXO at the mapping validator with inline datum `Constr0[Constr0[bytes28 stake key hash], bytes dust_address]` and one auth NFT (empty asset name). | servicedesk duplicate-registration runbook; `dust-registration-cli/src/lib/contract.ts` |
 | F2 | Midnight treats a stake key as registered only while it has **exactly one** live registration. Two or more means no DUST from any of them. | both servicedesk cNIGHT runbooks; `midnight-node/pallets/cnight-observation` |
-| F3 | A cNIGHT UTXO generates DUST only if Midnight observes it being **created while its stake key has exactly one registration**. cNIGHT received before registration, or while there were two, never counts until it moves again. Within one Cardano transaction the node handles a registration before cNIGHT spends and creates, so cNIGHT re-created in the registration transaction counts. | after-registration runbook, Root cause 5; midnight-node `node-2.1.101`: `pallets/cnight-observation/src/lib.rs` 791–801 (`handle_create`), 693–737 (`handle_registration`); `primitives/cnight-observation/src/lib.rs` 433–440 (`ordering_rank`) |
+| F3 | A cNIGHT UTXO generates DUST only if Midnight observes it being **created while its stake key has exactly one registration**. cNIGHT received before registration, or while there were two, never counts until it moves again. Within one Cardano transaction the node handles a registration before cNIGHT spends and creates, so cNIGHT re-created in the registration transaction counts. Removals come first of all, so cNIGHT re-created in the transaction that removes a duplicate counts too (measured on Preview). | after-registration runbook, Root cause 5; midnight-node `node-2.1.101`: `pallets/cnight-observation/src/lib.rs` 791–801 (`handle_create`), 693–737 (`handle_registration`); `primitives/cnight-observation/src/lib.rs` 433–440 (`ordering_rank`) |
 | F4 | The cNgD DApp's register transaction spends **every** cNIGHT UTXO in the wallet and returns it in a new UTXO, so it counts. The kit's `register` does the same by default (rotation), returning the cNIGHT to each address it came from. | `dustTransactionsUtils.ts` (`collectFrom(cnightUtxos)`), cited by the runbook; `dust-registration-cli` `build-tx` |
 | F5 | Midnight sees a Cardano event about 12 hours after it (Mainnet, Preprod), 2.5 hours on Preview. Registrations and new cNIGHT UTXOs both wait. | docs `guides/manage-dust`, `networks-and-environments`; DApp `IndexerSyncBanner.tsx` |
 | F6 | The cNgD DApp locks a constant 1.58608 ADA (1,586,080 lovelace) in the registration UTXO, returned when the registration is removed, and asks for at least 2.5 ADA in total; the rest is the fee. The ledger minimum for that output (33-byte DUST key, 4,310 lovelace/byte) is **1,353,340** lovelace, which is what the leanest live mainnet registrations lock. | docs `guides/manage-dust`; DApp `src/config/transactionConstants.ts`@09b6db9; Koios sample of the mainnet validator, 2026-12-06 (`test/fixtures/koios/mainnet-registrations.json`) |
@@ -224,8 +224,10 @@ not run). Plain wording; every waiting state says **"Do not register again."**
    `address_info` (about 2 s on mainnet, where a datum-filtered
    `address_utxos` takes most of a minute). 0 → `REGISTRATION FINDING` (register once;
    with a recent removal, says when and where). ≥ 2 → `REGISTRATION FINDING:
-   N live registrations; Midnight counts none`, pointing to the duplicate
-   registrations runbook, never suggesting another registration.
+   N live registrations`: it says cNIGHT created or moved while the key has two
+   or more doesn't count (measured on Preview), points to `deregister --keep`
+   with the live registrations listed (the runbook as the alternative), and
+   never suggests another registration.
    Registrations on another Cardano network with the same network id
    (Preprod ↔ Preview) are a hint, capped at 15 s.
 3. **Midnight has picked it up** (`dustGenerationStatus`). Within the wait:
@@ -302,6 +304,34 @@ only required signer. Design, invariants and the preprod runs:
   generates nothing until it moves.
 - `assemble` on a registration re-checks Cardano once (no live registration; no
   cNIGHT the registration doesn't re-create), unless `--offline`.
+
+## 4b. Command: `deregister --keep`
+
+```
+night-sponsor-kit deregister <stake1… | addr1q…> --keep <tx>#<ix> [--no-rotate]
+                             [--ttl-hours 24] [--out deregister]
+```
+
+Builds an **unsigned** transaction that removes every live registration of the
+stake key except the one named, in one transaction: one spend per removed
+registration, −n auth tokens burned, the locks back in the change, one ADA-only
+collateral UTXO, the stake key as the only required signer. Design, measured
+limits and decisions: `docs/drafts/deregister-keep-design.md`.
+
+- Refuses with fewer than two live registrations (it never removes the last),
+  a `--keep` that isn't live (listing the live ones), or a kept registration
+  whose DUST key is malformed.
+- **Rotation, the default** (F3): the removals come first in Midnight's order,
+  so cNIGHT re-created in the same transaction counts. Measured on Preview with
+  the DApp's removal. `--no-rotate` leaves the cNIGHT, and the summary says to
+  run `split` once Midnight shows the key registered.
+- Limits are decided by the real evaluation, not a constant: 12 removals (the
+  mainnet maximum, 13 registrations) take about 12 % of the units budget with
+  10 rotated UTXOs; for 12 removals about 255 rotated UTXOs at one address fit.
+  Over a limit it refuses and points to `--no-rotate` then `split`.
+- `assemble` on a deregistration re-checks Cardano once: the registrations are as
+  recorded (none added, none gone, the kept one live) and no cNIGHT the
+  transaction doesn't re-create, unless `--offline`.
 
 ## 5. Command: `split`
 
@@ -552,6 +582,6 @@ Preprod stays in the network table; Mainnet and Preprod need
 ## 11. Out of scope for v0.1
 
 - `watch`, sponsoring (the private-party pattern), NIGHT held natively on
-  Midnight, de-registration or duplicate repair (the kit points to the
-  runbook), multi-transaction splits (v0.2).
+  Midnight, removing a key's last registration (`deregister --keep` repairs
+  duplicates only), multi-transaction splits (v0.2).
 - Signing, submitting, or holding keys of any kind.

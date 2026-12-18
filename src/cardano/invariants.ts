@@ -27,6 +27,8 @@ export interface StakeUtxo {
   time: number;
   /** Carries a reference script (which raises the fee of a transaction that spends it). */
   referenceScript: boolean;
+  /** The inline datum, hex, where the kit needs it (a registration a deregistration spends; Ogmios evaluates with it). */
+  datum?: string;
 }
 
 export const refOf = (u: { tx: string; ix: number }): string => `${u.tx}#${u.ix}`;

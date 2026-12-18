@@ -129,7 +129,11 @@ export function report(facts: CheckFacts): CheckReport {
     return done('REGISTRATION FINDING', `this stake key has no registration on Cardano ${facts.net}, so no DUST is generated. Register once: \`night-sponsor-kit register ${facts.stake} --dust <your DUST address>${facts.net === 'mainnet' ? '' : ` --network ${facts.net}`}\` builds the transaction for your wallet, custodian or cardano-cli to sign, and re-creates your cNIGHT in it so Midnight counts it (or register in the cNgD DApp instead), then run check again.`);
   }
   if (facts.live.length > 1) {
-    return done('REGISTRATION FINDING', `${facts.live.length} live registrations for one stake key. Midnight treats the key as unregistered, so no DUST is generated from any of them. ${NO_REREGISTER} Follow the cNIGHT→DUST duplicate registrations runbook: ${RUNBOOKS.duplicates}`);
+    // Only the measured part (deregister-keep-design.md §8): cNIGHT created or moved while the key is duplicated
+    // doesn't count (Preview, docs/e2e-preview.md §4). That counted cNIGHT keeps generating until spent is from
+    // the node source only, and stays out of this message.
+    const refs = facts.live.map((r) => `${r.tx}#${r.ix}`);
+    return done('REGISTRATION FINDING', `${facts.live.length} live registrations for one stake key. Midnight treats the key as unregistered, and cNIGHT created or moved while the key has two or more live registrations doesn't count. Keep one and remove the rest in one transaction: \`night-sponsor-kit deregister ${facts.stake} --keep <one of ${refs.join(', ')}>${facts.net === 'mainnet' ? '' : ` --network ${facts.net}`}\`, which also re-creates your cNIGHT so Midnight counts it. ${NO_REREGISTER} The cNIGHT→DUST duplicate registrations runbook is the alternative: ${RUNBOOKS.duplicates}`);
   }
   const reg = facts.live[0];
   const regAge = ageH(reg.time);

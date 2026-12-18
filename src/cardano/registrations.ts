@@ -82,6 +82,39 @@ export async function liveRegistrations(koios: KoiosClient, net: NetworkConfig, 
     .map(({ credential: _c, ...r }) => r);
 }
 
+/** A live registration as a spendable UTXO: its value and inline datum, for deregister. */
+export interface RegistrationUtxo extends Registration {
+  address: string;
+  lovelace: bigint;
+  assets: { policy: string; name: string; quantity: bigint }[];
+  /** The inline datum, hex, exactly as on chain. */
+  datum: string;
+}
+
+/**
+ * The key's live registrations with their full value and datum, and the refs of any
+ * validator UTXO that carries this key's datum without the auth token (never a
+ * registration; deregister leaves it alone and says so).
+ */
+export async function registrationUtxos(koios: KoiosClient, net: NetworkConfig, credential: string): Promise<{ live: RegistrationUtxo[]; tokenless: string[] }> {
+  const policy = authPolicy(net);
+  const live: RegistrationUtxo[] = [];
+  const tokenless: string[] = [];
+  for (const u of await validatorUtxos(koios, net)) {
+    const datum = u.inline_datum?.bytes ?? undefined;
+    const d = parseDatum(datum);
+    if (!d || d.credential !== credential || !datum) continue;
+    const assets = (u.asset_list ?? []).map((a) => ({ policy: a.policy_id, name: a.asset_name ?? '', quantity: BigInt(a.quantity) }));
+    if (!assets.some((a) => a.policy === policy && a.name === '' && a.quantity > 0n)) {
+      tokenless.push(`${u.tx_hash}#${u.tx_index}`);
+      continue;
+    }
+    live.push({ tx: u.tx_hash, ix: u.tx_index, time: u.block_time, dust: d.dust, address: u.address ?? net.mappingValidator, lovelace: BigInt(u.value ?? '0'), assets, datum });
+  }
+  live.sort((a, b) => a.time - b.time || a.tx.localeCompare(b.tx) || a.ix - b.ix);
+  return { live, tokenless };
+}
+
 /** Stake credentials (other than `credential`) with a live registration to this DUST key. */
 export async function credentialsForDust(koios: KoiosClient, net: NetworkConfig, dust: string, credential: string): Promise<string[]> {
   const rows = await allRegistrations(koios, net);
