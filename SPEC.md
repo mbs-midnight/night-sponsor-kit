@@ -41,7 +41,7 @@ source wins and this table is updated.
 | F8 | Each registered NIGHT UTXO backs one DUST coin, and a wallet can have one transaction in flight per DUST coin. The wallet spends the smallest coin first, so the UTXOs should be equal. **Measured for Midnight-native NIGHT, and for cNIGHT on Preview (docs/e2e-preview.md: 10 coins, 10 in flight, the 11th refused).** | estimator `src/model.js` (concurrency comment, SDK 2.0.1 measurement 2026-12-06) |
 | F9 | Spending a generating NIGHT UTXO starts its DUST decaying. The new UTXOs start from zero. | docs `guides/manage-dust` |
 | F10 | The indexer's `dustGenerationStatus` reads only the newest generating UTXO for a DUST address; `dustGenerations` aggregates all of them per registration. Neither lists individual cNIGHT UTXOs. The `dustGenerations(dustAddress, startIndex, endIndex)` subscription does, one item per DUST generation output (`value` STAR, `ctime`, `backingNight`). | `midnight-indexer` `schema-v4.graphql`; after-registration runbook, Root cause 6 |
-| F11 | Mainnet and Preprod Midnight indexers are served by Blockfrost (header `project_id`) until 2027-01-31. Preview's indexer is public. | this brief; servicedesk `check-dust-registration.mjs` `NETWORKS` |
+| F11 | Mainnet and Preprod Midnight indexers are served by Demeter (beta), header `dmtr-api-key`, one key per network; Blockfrost's preprod indexer ends 2026-12-30. Demeter serves the upstream v4 schema except the wallet operations `connect`, `disconnect` and `shieldedTransactions`. Preview's indexer is public. | https://demeter.run/docs/midnight (read 2026-12-21); docs/drafts/demeter-migration.md (checks 1–4 passed on preprod) |
 
 Network constants (from `midnight-node/res/<network>/cnight-config.json`, as
 copied into the servicedesk script):
@@ -435,8 +435,13 @@ make the fee too low). The signed transaction keeps the body's bytes exactly.
 | `ESTIMATOR_URL` | `https://night-fee-estimator.vercel.app` | base for a bare estimator query |
 | `KOIOS_URL` | `https://{api,preprod,preview}.koios.rest/api/v1` | Cardano reads (keyless) |
 | `KOIOS_TOKEN` | none | optional bearer token for Koios' higher rate limit |
-| `INDEXER_URL` | Mainnet/Preprod: `https://midnight-{mainnet,preprod}.blockfrost.io/api/v0`; Preview: `https://indexer.preview.midnight.network/api/v4/graphql` | Midnight GraphQL |
-| `INDEXER_AUTH_HEADER` | none | `Name: value`, e.g. `project_id: <id>` for Blockfrost (until 2027-01-31) |
+| `INDEXER_URL` | Mainnet/Preprod: `https://midnight-{mainnet,preprod}.midnight-graphql-m1.dmtr.host/api/v4/graphql`; Preview: `https://indexer.preview.midnight.network/api/v4/graphql` | Midnight GraphQL; refused if it carries a key |
+| `INDEXER_AUTH_HEADER` | none | `Name: value`, e.g. `dmtr-api-key: <key>` for Demeter; also sent on the subscription's WebSocket upgrade |
+| `INDEXER_WS_URL` | `INDEXER_URL` + `/ws` | the `dustGenerations` subscription endpoint |
+
+A 429 from Koios or the indexer is retried after its `Retry-After` (seconds or an HTTP date; at most 3
+retries, each wait at most 60 s; without the header, 2 s). A longer wait, or a fourth 429, fails with a
+message saying the service is limiting requests.
 
 Secrets come only from the environment, never arguments, and are redacted
 from all output, errors and fixtures. `check --cardano-only` needs no indexer
@@ -525,7 +530,7 @@ Pass: no duplicate registration, every UTXO counted, sizes equal, generation
 rate within 1 % of plan, READY within the documented waits.
 
 Preprod stays in the network table; Mainnet and Preprod need
-`INDEXER_AUTH_HEADER` for Blockfrost.
+`INDEXER_AUTH_HEADER` for Demeter.
 
 ## 10. Decisions from the review (2026-12-06)
 

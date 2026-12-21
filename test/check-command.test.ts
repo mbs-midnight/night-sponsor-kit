@@ -53,7 +53,7 @@ describe('check: usage errors exit 1', () => {
 
   it('takes the network from NETWORK', async () => {
     const d = offline({ NETWORK: 'preprod' });
-    // Preprod's indexer is on Blockfrost: with no header it stops before any request.
+    // Preprod's indexer is on Demeter: with no header it stops before any request.
     expect(await runCheck(TESTNET, {}, d)).toBe(1);
     expect(d.err[0]).toMatch(/INDEXER_AUTH_HEADER/);
   });
@@ -61,7 +61,7 @@ describe('check: usage errors exit 1', () => {
   it('mainnet without INDEXER_AUTH_HEADER stops before any request, and says --cardano-only works', async () => {
     const d = offline();
     expect(await runCheck(MAINNET, {}, d)).toBe(1);
-    expect(d.err[0]).toMatch(/INDEXER_AUTH_HEADER="project_id: <a Midnight mainnet project id>".*--cardano-only/);
+    expect(d.err[0]).toMatch(/INDEXER_AUTH_HEADER="dmtr-api-key: <a Midnight GraphQL key for mainnet>".*--cardano-only/);
   });
 
   it('refuses a plan for another network, or a file that is not a plan', async () => {
@@ -74,17 +74,17 @@ describe('check: usage errors exit 1', () => {
   });
 
   it('never prints the indexer header value, even when the indexer refuses it', async () => {
-    const secret = 'mainnetProjectSecret999';
+    const secret = 'midnightgraphql1mainnetSecret999';
     const d = captureDeps({
-      env: { INDEXER_AUTH_HEADER: `project_id: ${secret}` },
+      env: { INDEXER_AUTH_HEADER: `dmtr-api-key: ${secret}` },
       fetcher: async (url) => {
-        if (url.includes('blockfrost')) return new Response('{"error":"bad"}', { status: 403 });
+        if (url.includes('midnight-graphql-m1.dmtr.host')) return new Response('', { status: 401 });
         return new Response('[]', { status: 200 });
       },
     });
     const code = await runCheck(MAINNET, {}, { ...d, readFile: () => '' });
     expect(code).toBe(1);
     expect([...d.out, ...d.err].join('\n')).not.toContain(secret);
-    expect(d.err.join()).toMatch(/refused the credentials \(HTTP 403\)/);
+    expect(d.err.join()).toMatch(/refused the credentials \(HTTP 401\): is INDEXER_AUTH_HEADER a Midnight GraphQL key for mainnet/);
   });
 });

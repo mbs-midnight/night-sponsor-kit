@@ -22,7 +22,7 @@ export interface NetworkConfig {
   /** What this kit measured, for the wording only: e.g. "3.4–3.8 h measured on Preview, Dec 2026" (3.4 h after a registration, 3.6–3.8 h after a split). */
   readonly waitMeasured?: string;
   readonly indexerUrl: string;
-  /** True where the default indexer needs INDEXER_AUTH_HEADER (Blockfrost, until 2027-01-31). */
+  /** True where the default indexer needs INDEXER_AUTH_HEADER (Demeter: "dmtr-api-key: <key>", one key per network). */
   readonly indexerNeedsAuth: boolean;
   readonly stakeHrp: 'stake' | 'stake_test';
   readonly addrHrp: 'addr' | 'addr_test';
@@ -41,7 +41,8 @@ export const NETWORKS: Record<NetworkKey, NetworkConfig> = {
     cnightPolicy: '0691b2fecca1ac4f53cb6dfb00b7013e561d1f34403b957cbb5af1fa',
     cnightAssetName: '4e49474854', // "NIGHT"
     waitHours: 12,
-    indexerUrl: 'https://midnight-mainnet.blockfrost.io/api/v0',
+    // Demeter (beta). The key goes in INDEXER_AUTH_HEADER, never in the URL.
+    indexerUrl: 'https://midnight-mainnet.midnight-graphql-m1.dmtr.host/api/v4/graphql',
     indexerNeedsAuth: true,
     stakeHrp: 'stake',
     addrHrp: 'addr',
@@ -57,7 +58,8 @@ export const NETWORKS: Record<NetworkKey, NetworkConfig> = {
     waitHours: 12,
     // Four events (two registrations, a split, a rotating registration), each seen 1.1–1.5 h past the 12 h.
     waitMeasured: '13.1–13.5 h measured on preprod, Dec 2026',
-    indexerUrl: 'https://midnight-preprod.blockfrost.io/api/v0',
+    // Demeter (beta). The key goes in INDEXER_AUTH_HEADER, never in the URL.
+    indexerUrl: 'https://midnight-preprod.midnight-graphql-m1.dmtr.host/api/v4/graphql',
     indexerNeedsAuth: true,
     stakeHrp: 'stake_test',
     addrHrp: 'addr_test',

@@ -1,6 +1,7 @@
 # Midnight indexer: Blockfrost → Demeter (migration note, draft)
 
-Status: notes only, no code changed. Source: https://demeter.run/docs/midnight, /docs, /pricing,
+Status: implemented on branch `demeter-migration` (2026-12-21): checks 1–4 passed on preprod against Demeter, and a same-height
+comparison with Blockfrost (20 blocks, keys A–D, 67 fields) found no difference. Originally notes only. Source: https://demeter.run/docs/midnight, /docs, /pricing,
 /free-tier, /docs/blockfrost (read 2026-12-21). Demeter calls Midnight **beta, no SLA**.
 Deadline: Blockfrost's Midnight **preprod** indexer goes away **2026-12-30** (kit first).
 
