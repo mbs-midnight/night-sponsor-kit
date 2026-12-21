@@ -57,11 +57,17 @@ async function pick(n: number): Promise<void> {
   const count = new Map<string, number>();
   for (const r of regs) count.set(r.credential, (count.get(r.credential) ?? 0) + 1);
   const single = regs.filter((r) => count.get(r.credential) === 1 && r.dust).sort((a, b) => a.time - b.time);
-  const step = single.length / n;
-  const picked = Array.from({ length: Math.min(n, single.length) }, (_, i) => single[Math.floor(i * step)]);
-  const keys: Key[] = picked.map((r, i) => ({ name: `${netKey[0]}${i + 1}`, stake: stakeAddressOf(net, r.credential), dustAddress: dustAddressOf(net, r.dust!), dustKey: r.dust! }));
-  writeFileSync(`${OUT}${netKey}-keys.json`, `${JSON.stringify(keys, null, 2)}\n`);
-  say(`${regs.length} live registrations, ${single.length} keys with exactly one; picked ${keys.length}, spread over registration time, to e2e/out/demeter/${netKey}-keys.json`);
+  // --recent: the newest n (registered within the last 7 days, so still below the cap); otherwise spread over time.
+  const recent = args.includes('--recent');
+  const weekAgo = Date.now() / 1000 - 7 * 86_400;
+  const pool = recent ? single.filter((r) => r.time > weekAgo).slice(-n) : single;
+  const step = pool.length / n;
+  const picked = recent ? pool : Array.from({ length: Math.min(n, pool.length) }, (_, i) => pool[Math.floor(i * step)]);
+  const tag = recent ? 'r' : netKey[0];
+  const keys: Key[] = picked.map((r, i) => ({ name: `${tag}${i + 1}`, stake: stakeAddressOf(net, r.credential), dustAddress: dustAddressOf(net, r.dust!), dustKey: r.dust! }));
+  const file = `${netKey}-keys${recent ? '-recent' : ''}.json`;
+  writeFileSync(`${OUT}${file}`, `${JSON.stringify(keys, null, 2)}\n`);
+  say(`${regs.length} live registrations, ${single.length} keys with exactly one; picked ${keys.length}${recent ? ' registered in the last 7 days' : ', spread over registration time,'} to e2e/out/demeter/${file}`);
 }
 
 const client = (): ReturnType<typeof indexerClient> => {
