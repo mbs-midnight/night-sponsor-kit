@@ -30,6 +30,11 @@ Deadline: Blockfrost's Midnight **preprod** indexer goes away **2026-12-30** (ki
   body ≤ 1 MiB, 20 subscriptions per connection. Over the limit: 429 with `Retry-After`; over-rate pushes close
   the socket with code 1008. Counting: 1 unit per HTTP request, per WebSocket operation message, and per pushed result.
   A free project must enroll in the free-tier program within 30 days. Its ports may be removed after 90 days idle.
+- **Capacity skew within one request (measured on mainnet, 2026-12-21):** in a single GraphQL request, `block` and
+  `dustGenerationStatus` can be resolved on either side of a new block. Seen once in 24 blocks: `block.height` said N
+  while `dustGenerationStatus.currentCapacity` for a key below its cap was already one block (exactly 6.0 s of
+  generation) ahead. `dustGenerations.registrations[].currentCapacity` never skewed. So don't treat `block` plus status
+  in one request as an atomic snapshot. The kit's `check` doesn't (it reports capacity with the time it read it).
 - **Not covered by the docs:** CORS for Midnight, key scoping or rotation, regions, the indexer version, and any
   migration page or dates.
 

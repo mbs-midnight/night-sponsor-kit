@@ -79,7 +79,14 @@ export function indexerClient(fetcher: Fetcher, net: NetworkConfig, cfg: Indexer
   };
   return {
     query,
-    perUtxo: (dustAddress, ownerPayload) => perUtxoGenerations(query, cfg.wsUrl, dustAddress, ownerPayload, ws, cfg.headers),
+    perUtxo: async (dustAddress, ownerPayload) => {
+      // One retry before the caller falls back to the totals: a subscription can close early once and
+      // succeed the next time (seen on Demeter mainnet). A refused upgrade (bad key) is not retried.
+      const first = await perUtxoGenerations(query, cfg.wsUrl, dustAddress, ownerPayload, ws, cfg.headers);
+      if (first.error === undefined || /refused the WebSocket upgrade \(HTTP 40[13]\)/.test(first.error)) return first;
+      const second = await perUtxoGenerations(query, cfg.wsUrl, dustAddress, ownerPayload, ws, cfg.headers);
+      return second.error === undefined ? second : { error: `${second.error} (tried twice; the first attempt: ${first.error})` };
+    },
   };
 }
 

@@ -189,8 +189,42 @@ describe('the subscription over the ws package (Demeter: header on the upgrade, 
     const cfg = indexerConfig(NETWORKS.preprod, { INDEXER_AUTH_HEADER: `dmtr-api-key: ${KEY}` });
     const fetcher = async () => new Response(JSON.stringify({ data: { block: { height: 1, hash: 'aa' } } }), { status: 200 });
     const r = await indexerClient(fetcher, NETWORKS.preprod, cfg, leaky).perUtxo('mn_dust_preprod1…', OWNER);
-    expect(got).toEqual([{ url: 'wss://midnight-preprod.midnight-graphql-m1.dmtr.host/api/v4/graphql/ws', protocol: 'graphql-transport-ws', headers: { 'dmtr-api-key': KEY } }]);
+    const attempt = { url: 'wss://midnight-preprod.midnight-graphql-m1.dmtr.host/api/v4/graphql/ws', protocol: 'graphql-transport-ws', headers: { 'dmtr-api-key': KEY } };
+    expect(got).toEqual([attempt, attempt]); // the first attempt and the one retry
     expect(r.error).toMatch(/boom with <redacted> in it/);
     expect(r.error).not.toContain(KEY);
+  });
+});
+
+describe('indexerClient.perUtxo retries the subscription once', () => {
+  const tipFetcher = async () => new Response(JSON.stringify({ data: { block: { height: 7, hash: 'aa' } } }), { status: 200 });
+  const cfg = () => indexerConfig(NETWORKS.preprod, { INDEXER_AUTH_HEADER: 'dmtr-api-key: k1' });
+  const good = scripted((m) => (m.type === 'connection_init' ? [{ type: 'connection_ack' }] : m.type === 'subscribe' ? [next({ __typename: 'DustGenerationsProgress', highestIndex: 1 }), { id: '1', type: 'complete' }] : []));
+  const early = scripted(() => 'close');
+
+  it('a subscription that closes early is tried once more, and the second answer is used', async () => {
+    let n = 0;
+    const flaky: WebSocketFactory = (u, p, h) => (n++ === 0 ? early(u, p, h) : good(u, p, h));
+    const r = await indexerClient(tipFetcher, NETWORKS.preprod, cfg(), flaky).perUtxo('mn_dust_preprod1…', OWNER);
+    expect(r.error).toBeUndefined();
+    expect(n).toBe(2);
+  });
+
+  it('two failures report both, and a refused upgrade (401/403) is not retried', async () => {
+    let n = 0;
+    const always: WebSocketFactory = (u, p, h) => { n++; return early(u, p, h); };
+    const r = await indexerClient(tipFetcher, NETWORKS.preprod, cfg(), always).perUtxo('mn_dust_preprod1…', OWNER);
+    expect(n).toBe(2);
+    expect(r.error).toMatch(/closed the subscription before it completed \(tried twice; the first attempt: the indexer closed/);
+    let m = 0;
+    const refused: WebSocketFactory = () => {
+      m++;
+      const ws: MinimalWebSocket = { onopen: null, onmessage: null, onerror: null, onclose: null, send: () => {}, close: () => {} };
+      queueMicrotask(() => ws.onerror?.({ message: 'the indexer refused the WebSocket upgrade (HTTP 401)' }));
+      return ws;
+    };
+    const r2 = await indexerClient(tipFetcher, NETWORKS.preprod, cfg(), refused).perUtxo('mn_dust_preprod1…', OWNER);
+    expect(m).toBe(1);
+    expect(r2.error).toMatch(/HTTP 401/);
   });
 });
