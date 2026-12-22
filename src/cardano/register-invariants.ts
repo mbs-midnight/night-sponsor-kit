@@ -86,7 +86,7 @@ export interface RegisterResult {
   register?: CheckedRegister;
 }
 
-function outputAssets(out: CSL.TransactionOutput): Asset[] {
+export function outputAssets(out: CSL.TransactionOutput): Asset[] {
   const ma = out.amount().multiasset();
   const assets: Asset[] = [];
   if (!ma) return assets;
@@ -104,7 +104,7 @@ function outputAssets(out: CSL.TransactionOutput): Asset[] {
   return assets;
 }
 
-const bech = (a: CSL.Address): string => {
+export const bech = (a: CSL.Address): string => {
   try {
     return a.to_bech32(a.network_id() === 1 ? 'addr' : 'addr_test');
   } catch {

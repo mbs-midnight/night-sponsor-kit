@@ -155,6 +155,35 @@ it refuses if the key got a live registration meanwhile, or now holds cNIGHT
 the registration doesn't re-create (run `register` again). `--offline` skips that
 read, with a warning.
 
+## `deregister --keep`
+
+```bash
+night-sponsor-kit deregister stake1… --keep <tx hash>#<index> [--no-rotate] [--ttl-hours 24] [--out deregister]
+```
+
+For a stake key with **two or more live registrations**, which Midnight treats as
+unregistered. It builds one **unsigned** transaction that removes every
+registration except the one you keep (`check` lists them), burns their auth
+tokens, and returns their locked ADA in the change. It never removes the last
+registration. If the registrations name different DUST addresses, DUST goes to
+the kept one's, and the summary says so first.
+
+**Rotation (the default).** cNIGHT created or moved while the key had two or
+more registrations doesn't count. Midnight handles the removals before the
+cNIGHT in the same transaction, so the re-created cNIGHT counts from this
+transaction's block. With `--no-rotate`, run `split` once Midnight shows the key
+registered.
+
+**Limits.** Measured on mainnet parameters: removing 12 (the most any key had)
+takes about 12 % of the transaction's script budget; with 12 removals, about 255
+cNIGHT UTXOs at one address can be rotated. The kit evaluates the real
+transaction and refuses over a limit, pointing to `--no-rotate` then `split`.
+
+**Signing and `assemble`.** As for `register`: the payment keys and the stake key
+sign. `assemble` reads Cardano once more and refuses if a registration was added
+or removed meanwhile, the kept one is gone, or the key holds cNIGHT the
+transaction doesn't re-create.
+
 ## `split`
 
 ```bash
