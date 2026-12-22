@@ -297,13 +297,34 @@ Key D's per-UTXO subscription (`dustGenerations` on Demeter, block 3943700) show
 
 The gap is **551 s**, 9 min 11 s of Cardano time. At 8,267 SPECK per STAR per second on
 1000 NIGHT, that is **4.555 DUST of generation lost**. That is the measured cost of one
-duplicate removed within minutes.
+duplicate removed within minutes; there is no other loss (below).
 
-The larger cost is the reset. The old output stops growing at its dtime (2,067.4 DUST, from
-250,082 s of generation) and decays. The new output starts again from 0 and needs 6.3 more
-days to reach the cap. A rotation re-creates the cNIGHT, so the reset comes with any
-duplicate that rotates, whether `--keep` removes it after 9 minutes or after 9 days. What
-the deregister's timing changes is only the gap.
+**There is no reset on top of the gap.** (Corrected 2026-12-22; this paragraph first said
+the rotation reset the key's DUST to 0.) The old output stops growing at its dtime, at
+2,067.4 DUST from 250,082 s of generation, and then decays. By `DustOutput::updated_value`
+(midnight-ledger `ledger/src/dust.rs`) it decays at `value × generation_decay_rate`, the
+slope at which the new output grows. Both outputs belong to the same DUST address and are
+backed by the same 1000 NIGHT. So the address's total stays flat at the old value minus the
+gap, until the old output is empty and the new one carries the whole balance.
+
+Checked read-only on key D at block 3947175 (2026-12-22T15:17:36Z), from the indexer's
+ctime, dtime and value for each output:
+
+| Output | ctime | dtime | Value now |
+|---|---|---|---|
+| old, `b1391f7d…#1` | 1797617018 | 1797867100 | 1,360.136 DUST |
+| new, `ae2ec04c…#0` | 1797867651 | — | 702.736 DUST |
+| **total** | | | **2,062.873 DUST** = 2,067.428 − 4.555 |
+
+The indexer's `currentCapacity` for the registration is 702.736335 DUST, the new output's
+value by the same formula, to the SPECK. The indexer doesn't report a decaying output's
+value, so the old output's figure is the formula's, not an observation. The old output is
+empty at 2026-12-24T12:59:42Z, when the new one holds 2,062.873.
+
+So a duplicate's cost is the gap: here 551 s, 4.555 DUST. The cost grows with the time
+between the duplicate's block and `--keep`'s, at the key's full rate. The wallet sees part of
+its balance on a decaying output, which it can spend like any other. Only a changed DUST
+address starts from zero (register design §8, `update`).
 
 The indexer polls every 2 minutes (`e2e/dup-cost-poll.ts`, on Blockfrost) agree:
 - registered with 2,455.48 DUST at 04:34:17Z on Dec 22;

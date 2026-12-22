@@ -580,40 +580,43 @@ Refusals:
 in the wallet to `collectFrom`, with the comment "so all cNIGHT rotates = voiding the dust
 production". Register and deregister do the same.
 
-**So an update resets accumulated DUST.**
+**So an update resets the DUST at the new address, because the address changes.**
 - Each rotated cNIGHT UTXO is spent. Its DUST output gets a dtime at the update's block,
-  stops growing, and decays.
+  stops growing, and decays at the rate it grew (`DustOutput::updated_value`, midnight-ledger
+  `ledger/src/dust.rs`).
 - The re-created UTXOs start new outputs for the new DUST address with initialValue 0.
-- The DUST already generated stays with the old DUST address and decays. None of it moves
-  to the new one. The new address starts at 0, and reaches the cap after the full ramp:
-  about 7 days at 5 DUST per NIGHT.
-- Preprod key D measured the same mechanism on 2026-12-21. A rotation by duplicate 1 set
-  the old output's dtime at that block and stopped 2,067.4 DUST of capacity from growing.
-  The re-created cNIGHT later counted from 0 (`deregister-keep-design.md` §7, "Result").
-  That was a registration, not an update. An update applies a deregistration and a
-  registration in one block, so the key should have no counted gap, only the reset.
-  Confirm this with the first preprod `update`.
+- On one DUST address, that would cost nothing beyond any gap: the old output decays as fast
+  as the new one grows, so the total stays flat. Preprod key D shows this. After a rotation
+  and a 551 s gap, its two outputs held 2,067.428 − 4.555 = 2,062.873 DUST on 2026-12-22
+  (`deregister-keep-design.md` §7, "Result").
+- An update moves the new outputs to a different address. The old balance stays with the
+  old DUST address and the old wallet, and stays spendable there while it decays. It
+  empties after (balance ÷ rate). The new address starts at 0, so the new wallet has
+  nothing at first. It reaches the old balance when the old one empties, and the cap after
+  the full ramp: about 7 days from 0 at 5 DUST per NIGHT.
+- An update applies a deregistration and a registration in one block, so there should be
+  no gap. Confirm this with the first preprod `update`.
 
 **Still open:** without rotation, would cNIGHT created before the update keep generating,
-now to the new address? The DApp's authors seem to think not. The reset above applies
-either way, because DUST stays with its address. Until it's measured, `update` rotates,
-like `register` and `deregister --keep`.
+now to the new address? The DApp's authors seem to think not. Until it's measured, `update`
+rotates, like `register` and `deregister --keep`. The old balance stays with the old
+address either way.
 
-**`update` must warn about the reset before anything is signed:**
+**`update` must warn before anything is signed** (`--accept-dust-reset` approved
+2026-12-22):
 - **Summary.** It gives the DUST the old address holds now (the indexer's
-  `currentCapacity` for the registration) and states that it stops at the update's block
-  and decays. It also says the new address starts at 0 and reaches the cap on a given
-  date. For example: "WARNING: updating resets DUST. The 3,364.4 DUST at
-  mn_dust_…k3 stops at this transaction's block and decays; it does not move.
-  mn_dust_…new starts at 0 and reaches the 5000 DUST cap about 7 days after Midnight
-  applies the update (~13 h after the block). Spend or use the old DUST first if you need
-  it."
+  `currentCapacity` for the registration). It says the old wallet can still spend that
+  DUST while it decays, and when it is gone. It says the new address starts at 0 and when
+  it reaches the cap. For example: "WARNING: updating starts the new DUST address from 0.
+  The 3,364.4 DUST at mn_dust_…k3 does not move. The old wallet can spend it while it
+  decays, and it is gone by 2026-12-27 (4.7 days at 29.76 DUST/h). mn_dust_…new starts
+  at 0 and reaches the 5000 DUST cap about 7 days after Midnight applies the update
+  (~13 h after the block)."
 - **Below cap, or the indexer can't be read.** It says that too. An unknown balance is
   not zero.
 - **Gate.** Without `--accept-dust-reset`, `update` prints the summary and the warning,
   writes nothing to sign, and exits non-zero, as `deregister` does without `--all`.
-- **`check`.** No change. After the update it reports the new address as RAMPING from 0
-  and the old outputs as decaying, as it did for key D.
+- **`check`.** No change. After the update it reports the new address as RAMPING from 0.
 
 Both commands share `register`'s machinery: collateral, two-step evaluation, the script data
 hash, the summary and `assemble`.
