@@ -100,7 +100,7 @@ per fact, and ends with one verdict:
 | `ESCALATE FINDING` | 2 | over 24 hours and Midnight still hasn't seen it, or the chains disagree on the DUST address |
 | `DUST ADDRESS FINDING` | 2 | DUST goes to another DUST address than `--dust` |
 | `NIGHT FINDING` | 2 | no cNIGHT, or cNIGHT Midnight will never count (created before the registration or while two were live) |
-| `SPLIT next` | 2 | registered once and active; the cNIGHT isn't in the planned layout yet (or, without `--plan`, it is in one UTXO Midnight doesn't count). Split soon: DUST generated on the current UTXO decays after the split |
+| `SPLIT next` | 2 | registered once and active; the cNIGHT isn't in the planned layout yet (or, without `--plan`, it is in one UTXO Midnight doesn't count). Split soon; right after registering is best. The split doesn't lose the DUST generated so far: it decays at the rate the new UTXOs grow, so the total stays flat until it's spent or gone. That costs nothing for an idle key at its cap; below the cap, or spending steadily, it costs the growth you'd have had, up to that DUST. Until it runs out it's one coin (one transaction in flight) |
 | `RAMPING` | 2 | every UTXO counted and generating; says when READY is expected |
 | `GENERATING` | 0 | no `--plan`, and the key's one cNIGHT UTXO (made in or after the registration, as `register` with rotation or the DApp does) is counted and generating. One UTXO backs one DUST coin: one transaction in flight at a time. Split only if you need more |
 | `READY` | 0 | every UTXO counted and at its READY level (with `--plan`, chosen by the estimator's `sizedBy`; without, full cap) |

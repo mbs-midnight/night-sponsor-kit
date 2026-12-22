@@ -49,6 +49,23 @@ const hours = (h: number): string => (h < 48 ? `${h.toFixed(1)} h` : `${(h / 24)
 const sum = (xs: bigint[]): bigint => xs.reduce((a, b) => a + b, 0n);
 const dustToSpeck = (d: number): bigint => BigInt(Math.ceil(d * 1e6)) * (SPECK_PER_DUST / 1_000_000n);
 
+/**
+ * What a split gives up, for SPLIT next. Re-creating cNIGHT for the same DUST address: each new
+ * output starts at zero and the old ones decay at the rate the new ones grow (midnight-ledger
+ * DustOutput::updated_value), so the total stays flat until the old DUST is spent or has decayed.
+ */
+export function splitCost(regs: { currentCapacity: bigint; generationRate: bigint; nightBalance: bigint }[], coins: number, heldStar: bigint, now: number): string {
+  const generated = sum(regs.map((r) => r.currentCapacity));
+  const uncounted = heldStar - sum(regs.map((r) => r.nightBalance));
+  const more = uncounted > 0n ? ` The split also makes the ${night(uncounted)} Midnight doesn't count now generate, so the total also grows at that NIGHT's rate from the start.` : '';
+  const rate = sum(regs.map((r) => r.generationRate));
+  if (generated === 0n || rate === 0n) {
+    return `Midnight has generated no DUST on the current cNIGHT, so the split gives nothing up: now is the best time to split.`;
+  }
+  const gone = now + Number(generated / rate);
+  return `The best time to split is right after registering, while little DUST has been generated. The split re-creates the cNIGHT for the same DUST address: each new UTXO's DUST starts at zero, and the ${dust(generated)} already generated decays at the rate the new ones grow. The total stays flat until that DUST is spent or has decayed (by ${when(gone)}, ${hours((gone - now) / 3600)} from now), then grows again. That costs nothing for an idle key at its cap; a key below its cap, or one spending steadily, loses the growth it would have had, up to ${dust(generated)}. Until it runs out, that DUST is in ${uncounted > 0n ? 'the coins Midnight counts now' : coins === 1 ? 'one coin (one transaction in flight)' : `the current ${coins} coins`}; the new coins carry the concurrency once they have ramped.${more}`;
+}
+
 /** Time ranges (Unix seconds) in which the key had two or more live registrations, from its history. */
 export function duplicateWindows(facts: CheckFacts): [number, number][] {
   const events = facts.history?.events ?? [];
@@ -193,7 +210,7 @@ export function report(facts: CheckFacts): CheckReport {
   // before the registration, or while there were two, never counts: it needs the split anyway.
   const single = !plan && utxos.length === 1 && utxos[0].time >= reg.time && !windows.some(([a, b]) => utxos[0].time >= a && utxos[0].time < b);
   if (!layoutOk && !single) {
-    return done('SPLIT next', `registered once and active on Midnight, and the cNIGHT is in ${utxos.length} UTXO(s)${plan ? `, not the plan's ${plan.utxoCount} equal ones` : ''}. Run \`night-sponsor-kit split ${facts.stake}${plan ? ' --plan <plan.json>' : ''}\` soon: DUST already generated on the current UTXO(s) starts decaying once the split spends them, and the new UTXOs start from zero. ${NO_REREGISTER}`);
+    return done('SPLIT next', `registered once and active on Midnight, and the cNIGHT is in ${utxos.length} UTXO(s)${plan ? `, not the plan's ${plan.utxoCount} equal ones` : ''}. Run \`night-sponsor-kit split ${facts.stake}${plan ? ' --plan <plan.json>' : ''}\` soon. ${splitCost(m.registrations.filter((r) => r.valid && r.dustAddress === m.status.dustAddress), utxos.length, held, facts.now)} ${NO_REREGISTER}`);
   }
   if (!plan && maxSize - minSize > 0n) {
     const spread = Number(((maxSize - minSize) * 10_000n) / maxSize) / 100;

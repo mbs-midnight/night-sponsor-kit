@@ -585,10 +585,13 @@ production". Register and deregister do the same.
   stops growing, and decays at the rate it grew (`DustOutput::updated_value`, midnight-ledger
   `ledger/src/dust.rs`).
 - The re-created UTXOs start new outputs for the new DUST address with initialValue 0.
-- On one DUST address, that would cost nothing beyond any gap: the old output decays as fast
-  as the new one grows, so the total stays flat. Preprod key D shows this. After a rotation
-  and a 551 s gap, its two outputs held 2,067.428 − 4.555 = 2,062.873 DUST on 2026-12-22
-  (`deregister-keep-design.md` §7, "Result").
+- Re-creating cNIGHT on the same DUST address: each new output starts at zero, and the old
+  output decays at the rate the new ones grow. The total stays flat until the old DUST is
+  spent or has decayed, then grows again. Cost: nothing for an idle key at its cap; a key
+  below its cap, or one spending steadily, loses the growth it would have had, up to the
+  old DUST. A duplicate adds its gap on top. Preprod key D shows this. After a rotation
+  and a duplicate's 551 s gap, its two outputs held 2,067.428 − 4.555 = 2,062.873 DUST on
+  2026-12-22 (`deregister-keep-design.md` §7, "Result").
 - An update moves the new outputs to a different address. The old balance stays with the
   old DUST address and the old wallet, and stays spendable there while it decays. It
   empties after (balance ÷ rate). The new address starts at 0, so the new wallet has
@@ -660,6 +663,15 @@ hash, the summary and `assemble`.
      summary didn't rotate (received after `register` ran): run `register` again.
    - **Measured 2026-12-18 with key C** (cNIGHT held before registering, rotated by
      `register`): it counts from the registration's block (§6, results).
+   - **And the split after it** (added 2026-12-22). The split re-creates the cNIGHT again
+     on the same DUST address, so each new output starts at zero and the old output decays
+     at the rate the new ones grow. The total stays flat until the old DUST is spent or
+     has decayed. That costs nothing for an idle key at its cap; a key below its cap, or
+     one spending steadily, loses the growth it would have had, up to the old DUST. Until
+     it runs out, the old DUST is in one coin (one transaction in flight); the new coins
+     carry the concurrency once they have ramped. So the best time to split is right after
+     registering, when there's little or no DUST to lose. `plan` and `check` (SPLIT next)
+     say so.
    - `register --split plan.json` (rotate straight into the plan's layout) may come later.
 2. **Required signers: the stake key only.** The payment key signs anyway for the inputs.
 3. **`assemble` re-checks online by default**; `--offline` skips it, with a warning.
