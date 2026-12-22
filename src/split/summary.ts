@@ -123,7 +123,7 @@ export function summaryText(s: SplitSummary, files: { prefix: string; cbor: stri
   lines.push(`Unsigned: ${files.cbor} (raw CBOR, empty witness set) and ${files.envelope} (Unwitnessed Tx ConwayEra)`);
   lines.push('');
   lines.push(`Stake key ${s.credential} (${s.stake}), registered once in ${s.registration}.`);
-  if (s.allowBeforeActive) lines.push('WARNING: built with --allow-before-active. Midnight was not asked whether it has applied the registration; UTXOs created before it does may never count.');
+  if (s.allowBeforeActive) lines.push('WARNING: built with --allow-before-active. Midnight was not asked whether it has applied the registration, only Cardano: the registration is in a block, and it is the key\'s only one. Splitting before Midnight applies it is measured on preprod (key A, 2026-12-17: a split in a later Cardano block than the registration, made before Midnight applied it, had all 10 UTXOs counted from the split\'s block); not yet measured on mainnet.');
   lines.push('');
   lines.push(`Inputs (${s.inputs.length}):`);
   for (const i of s.inputs) lines.push(`  ${i.ref}  ${ada(i.lovelace)}${i.assets.length ? ` + ${tokens(i.assets)}` : ''}  at ${i.address}`);

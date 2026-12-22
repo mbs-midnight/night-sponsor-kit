@@ -82,7 +82,7 @@ program
   .option('--ttl-hours <hours>', 'hours the transaction stays valid, for custodians who sign later', '24')
   .option('--out <prefix>', 'output file prefix: <prefix>.cbor.hex, .tx.json, .summary.txt, .summary.json', 'split')
   .option('--force', 'replace the output files if they exist')
-  .addOption(new Option('--allow-before-active').hideHelp())
+  .option('--allow-before-active', "split once the registration is in a Cardano block, without asking Midnight whether it has applied it (measured on preprod; not yet on mainnet)")
   .addHelpText('after', '\nEnvironment: INDEXER_URL, INDEXER_AUTH_HEADER ("dmtr-api-key: …" for Demeter on mainnet and preprod; never in a URL), KOIOS_URL, KOIOS_TOKEN.\nExit codes: 0 written; 2 refused (the reason is printed); 1 could not run.')
   .action(async (address: string, opts: { plan?: string; network?: string; to?: string; ttlHours?: string; out?: string; force?: boolean; allowBeforeActive?: boolean }) => {
     process.exitCode = await runSplit(address, opts, { ...realDeps(), readFile: readFileUtf8 });

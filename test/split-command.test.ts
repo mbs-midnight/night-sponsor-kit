@@ -89,6 +89,29 @@ describe('split command', () => {
     expect(forced.written.get('split.summary.txt')).toMatch(/WARNING: built with --allow-before-active/);
   });
 
+  it('--allow-before-active: the preprod result, not yet mainnet, and no "unmeasured" left', async () => {
+    const notYet: SplitFacts = { ...facts, midnight: { status: { ...facts.midnight!.status, registered: false } } };
+    const refused = await run(facts.stake, { network: 'preview', plan: 'plan.json' }, notYet);
+    expect(refused.err).toMatch(/You don't need to wait: add --allow-before-active to split now/);
+    expect(refused.err).toMatch(/measured on preprod \(key A, 2026-12-17: .*all 10 UTXOs counted from the split's block\); not yet measured on mainnet/);
+    const forced = await run(facts.stake, { network: 'preview', plan: 'plan.json', allowBeforeActive: true }, { ...notYet, midnight: undefined });
+    const summary = forced.written.get('split.summary.txt') ?? '';
+    expect(BEFORE_ACTIVE_WARNING).toMatch(/measured on preprod \(key A, 2026-12-17.*not yet measured on mainnet/);
+    expect(summary).toMatch(/the registration is in a block, and it is the key's only one.*not yet measured on mainnet/);
+    for (const t of [BEFORE_ACTIVE_WARNING, summary, refused.err]) expect(t).not.toMatch(/unmeasured|undocumented|may never count/);
+  });
+
+  it('--allow-before-active still refuses a key with no registration on chain, or with two', async () => {
+    const none = await run(facts.stake, { network: 'preview', plan: 'plan.json', allowBeforeActive: true }, { ...facts, live: [], midnight: undefined });
+    expect(none.code).toBe(2);
+    expect(none.err).toMatch(/no live registration on Cardano/);
+    expect(none.written.size).toBe(0);
+    const two = await run(facts.stake, { network: 'preview', plan: 'plan.json', allowBeforeActive: true }, { ...facts, live: [facts.live[0], { ...facts.live[0], ix: 1 }], midnight: undefined });
+    expect(two.code).toBe(2);
+    expect(two.err).toMatch(/2 live registrations/);
+    expect(two.written.size).toBe(0);
+  });
+
   it('usage errors: no plan, a plan for another network, a bad TTL, existing files, a mainnet indexer without credentials', async () => {
     expect((await run(facts.stake, { network: 'preview' }, facts)).err).toMatch(/--plan <plan.json> is required/);
     expect((await run(facts.stake, { network: 'preview', plan: 'mainnet-plan.json' }, facts)).err).toMatch(/the plan is for mainnet, and this address is on preview/);
@@ -102,9 +125,9 @@ describe('split command', () => {
     expect(r.err).toMatch(/set INDEXER_AUTH_HEADER/);
   });
 
-  it('hides --allow-before-active from --help', () => {
+  it('shows --allow-before-active in --help, measured on preprod and not on mainnet', () => {
     const help = execFileSync(process.execPath, ['--import', 'tsx', join(ROOT, 'src', 'cli.ts'), 'split', '--help'], { encoding: 'utf8', cwd: ROOT });
     expect(help).toContain('--to <address>');
-    expect(help).not.toContain('allow-before-active');
+    expect(help.replace(/\s+/g, ' ')).toMatch(/--allow-before-active split once the registration is in a Cardano block, without asking Midnight whether it has applied it \(measured on preprod; not yet on mainnet\)/);
   });
 });

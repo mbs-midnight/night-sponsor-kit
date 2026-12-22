@@ -33,12 +33,17 @@ The design is in [SPEC.md](SPEC.md).
    hold in the registration transaction: Midnight counts a cNIGHT UTXO only if
    it is created after the registration. Never register twice: a second
    registration for the same stake key stops DUST for both.
-4. **Wait** at least 12 hours (2.5 on Preview) for Midnight to see it; preprod
-   measured 13.1–13.5 h in Dec 2026. `check` tells you when.
-5. **Split** soon after: `split` builds an unsigned transaction that turns the
+4. **Split** as soon as the registration is in a Cardano block:
+   `split --allow-before-active` builds an unsigned transaction that turns the
    cNIGHT into N equal UTXOs at your own address. Sign it with your wallet,
-   hardware wallet or custodian, and `assemble` the signatures.
-6. **Wait** again, then the DUST ramps up. `check` says READY.
+   hardware wallet or custodian, and `assemble` the signatures. There's no need to
+   wait for Midnight first: it applies the registration before the split, and the
+   new UTXOs count from the split's block. This was measured on preprod and is not yet
+   measured on mainnet. Splitting then gives nothing up, because no DUST has been
+   generated yet.
+5. **Wait** once, at least 12 hours (2.5 on Preview), for Midnight to see both;
+   preprod measured 13.1–13.5 h in Dec 2026. Then the DUST ramps up, and `check`
+   says READY.
 
 ## Install
 
@@ -100,7 +105,7 @@ per fact, and ends with one verdict:
 | `ESCALATE FINDING` | 2 | over 24 hours and Midnight still hasn't seen it, or the chains disagree on the DUST address |
 | `DUST ADDRESS FINDING` | 2 | DUST goes to another DUST address than `--dust` |
 | `NIGHT FINDING` | 2 | no cNIGHT, or cNIGHT Midnight will never count (created before the registration or while two were live) |
-| `SPLIT next` | 2 | registered once and active; the cNIGHT isn't in the planned layout yet (or, without `--plan`, it is in one UTXO Midnight doesn't count). Split soon; right after registering is best. The split doesn't lose the DUST generated so far: it decays at the rate the new UTXOs grow, so the total stays flat until it's spent or gone. That costs nothing for an idle key at its cap; below the cap, or spending steadily, it costs the growth you'd have had, up to that DUST. Until it runs out it's one coin (one transaction in flight) |
+| `SPLIT next` | 2 | registered once (in a Cardano block; before Midnight applies it, says to split now with `--allow-before-active`); the cNIGHT isn't in the planned layout yet (or, without `--plan`, it is in one UTXO Midnight doesn't count). Split soon; right after registering is best. The split doesn't lose the DUST generated so far: it decays at the rate the new UTXOs grow, so the total stays flat until it's spent or gone. That costs nothing for an idle key at its cap; below the cap, or spending steadily, it costs the growth you'd have had, up to that DUST. Until it runs out it's one coin (one transaction in flight) |
 | `RAMPING` | 2 | every UTXO counted and generating; says when READY is expected |
 | `GENERATING` | 0 | no `--plan`, and the key's one cNIGHT UTXO (made in or after the registration, as `register` with rotation or the DApp does) is counted and generating. One UTXO backs one DUST coin: one transaction in flight at a time. Split only if you need more |
 | `READY` | 0 | every UTXO counted and at its READY level (with `--plan`, chosen by the estimator's `sizedBy`; without, full cap) |
@@ -140,13 +145,14 @@ cNIGHT counts. Limits:
 - about 340 cNIGHT UTXOs fit when they sit at one address, about 50 when each
   sits at its own address (each then needs its own output and signature). Over
   that, `register` refuses and says what to do: `--no-rotate`, then `split` once
-  the registration is active;
+  the registration is in a Cardano block;
 - cNIGHT at a script-payment address can't be rotated (the kit can't produce a
   script's witness): move it to a key address with this stake key first, or use
   `--no-rotate`.
 
 With `--no-rotate`, no cNIGHT is spent, and the cNIGHT you hold generates no
-DUST until it moves (run `split` once the registration is active).
+DUST until it moves (run `split --allow-before-active` once the registration is in a
+Cardano block).
 
 **Signing.** The payment key of every input (including each address whose cNIGHT
 is re-created) and the **stake key** sign. One CIP-30 `signTx(cbor, true)` call
@@ -198,7 +204,8 @@ default the address of the largest cNIGHT input. Any cNIGHT beyond the plan is
 spread over the N UTXOs; any other token comes back in the change.
 
 It refuses, with the reason (exit 2), unless the stake key has exactly one live
-registration, Midnight has picked it up (as `check` says SPLIT next), the key
+registration on chain, Midnight has picked it up (or `--allow-before-active`: then
+only Cardano is asked; measured on preprod, not yet on mainnet), the key
 holds at least the plan's cNIGHT and enough ADA, and the N outputs fit one
 transaction.
 

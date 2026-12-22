@@ -63,12 +63,15 @@ F3 and F4 together fix the sequence:
 1. **Register once**, with `register` (§4a) or in the cNgD DApp. Both re-create the
    cNIGHT already held in the registration transaction, so it counts (F3, F4): the DApp
    into one UTXO, `register` back at each address it came from.
-2. **Wait** until Midnight has observed the registration (`check` says so).
-3. **Split** that UTXO into N equal UTXOs at addresses carrying the same stake
-   credential. Each new UTXO is created while the key has exactly one
-   registration, so each counts (F3).
-4. **Wait** until Midnight has observed the split.
-5. **Ramp**: each UTXO's DUST grows linearly from zero (F7, F9).
+2. **Split** that UTXO into N equal UTXOs at addresses carrying the same stake
+   credential, as soon as the registration is in a Cardano block. Each new UTXO is
+   created while the key has exactly one registration, so each counts (F3). There is
+   no need to wait for Midnight to apply the registration. Midnight reads Cardano in
+   order, so it applies the registration before the split's UTXOs, and they count from
+   the split's block. This was measured on preprod (key A, 2026-12-17) and is not yet
+   measured on mainnet. `split --allow-before-active` does it; `check` says SPLIT next.
+3. **Wait** once, until Midnight has observed both.
+4. **Ramp**: each UTXO's DUST grows linearly from zero (F7, F9).
 
 Splitting before registering is wasted: registration re-creates the cNIGHT anyway
 (F4). `plan` and `split` say this.
@@ -179,17 +182,19 @@ Each step says what ends it, which is what `check` looks for.
 |---|---|---|
 | 1. Fund the stake key | your action | the stake key holds the NIGHT and the ADA total |
 | 2. Register once with `register` (or in the cNgD DApp) | your action | exactly one live registration on Cardano |
-| 3. Registration active on Midnight | wait | indexer reports registered, following that registration |
-| 4. Split: sign and submit | your action | N equal cNIGHT UTXOs at the stake key, created after the registration |
-| 5. Split active on Midnight | wait | Midnight counts all the cNIGHT the key holds |
-| 6. Ramp to the share | share time | every UTXO ≥ share (READY if sized by daily burn) |
-| 7. Full | cap time | every UTXO at cap (READY otherwise) |
+| 3. Split: sign and submit, once the registration is in a Cardano block | your action | N equal cNIGHT UTXOs at the stake key, in a later block than the registration |
+| 4. Registration and split active on Midnight | wait (the only one) | indexer reports registered, following that registration, and counts all the cNIGHT the key holds |
+| 5. Ramp to the share | share time, from the split's block | every UTXO ≥ share (READY if sized by daily burn) |
+| 6. Full | cap time, from the split's block | every UTXO at cap (READY otherwise) |
 
 ### Warnings the plan always prints
 
-- **Split right after activation.** That is the best time, while there is little or no
-  DUST to lose. Registration re-creates the cNIGHT (`register`: one UTXO per address; the
-  DApp: one UTXO). The split re-creates it again for the same DUST address, so F9 applies:
+- **Split as soon as the registration is in a Cardano block**, with
+  `split --allow-before-active`. There is no need to wait for Midnight (measured on
+  preprod; not yet on mainnet). That is the best time: nothing has been generated yet, so
+  the split gives nothing up. Registration re-creates the cNIGHT (`register`: one UTXO per
+  address; the DApp: one UTXO). If you split later, it re-creates the cNIGHT again for
+  the same DUST address, so F9 applies:
   the total stays flat until the old DUST is spent or has decayed. That costs nothing for an
   idle key at its cap; a key below its cap, or one spending steadily, loses the growth it
   would have had, up to the old DUST. Until it runs out, the old DUST is in the old coins
@@ -353,12 +358,14 @@ address the same keys control.
 ### Preconditions (refused otherwise, with the reason)
 
 - Exactly one live registration for the stake key.
-- Midnight has picked it up. `--allow-before-active` skips this check; it is
-  hidden from `--help`, prints a warning that the result is undocumented and
-  unmeasured (a UTXO created before Midnight applies the registration may
-  never count). Measured once on preprod (2026-12-18, key A): a split made
-  after the registration's block but before activation counted from the
-  split's block (docs/drafts/register-design.md §6).
+- Midnight has picked it up, unless `--allow-before-active`, which skips asking
+  Midnight. The registration still has to be in a Cardano block, and the only one for
+  the key (the two points above). The flag is shown in `--help`, and `split` prints a
+  note with the result. Measured on preprod (key A, 2026-12-17): a split in a later
+  block than the registration, made before Midnight applied it, had all 10 UTXOs
+  counted from the split's block (docs/drafts/register-design.md §6). Not yet
+  measured on mainnet. `check` and `plan` recommend it; without the flag, `split`
+  refuses and says to add it.
 - The stake key's cNIGHT ≥ the plan's NIGHT (any surplus is spread
   proportionally and the summary says so).
 - N ≤ the per-transaction limit, recomputed on the real inputs (else the v0.2
@@ -559,7 +566,8 @@ Public indexer, no credentials, 2.5 h waits.
 8. Try the per-UTXO `dustGenerations` subscription on the public indexer.
 9. Once, with a second throwaway key: `split --allow-before-active` right
    after the registration lands on Cardano, and record whether every UTXO
-   counts.
+   counts. **Done on preprod (key A, 2026-12-17): all 10 counted from the split's
+   block.** Not yet on mainnet.
 10. Record the answers as fixtures.
 
 Pass: no duplicate registration, every UTXO counted, sizes equal, generation
@@ -577,7 +585,7 @@ Preprod stays in the network table; Mainnet and Preprod need
 | — | `walletCount` | One stake key per plan: N = `utxoCount`; `walletCount` ignored, with the reason printed. Over the per-transaction limit: refuse, multi-transaction split in v0.2. |
 | — | READY | Follows `sizedBy`: daily burn → share of the worst stretch; anything peak-related → full cap. Both times shown. |
 | 1 | One DUST coin per cNIGHT UTXO? | Yes, measured in the Preview end-to-end on 2026-12-13 (docs/e2e-preview.md). |
-| 2 | Split before activation? | Wait by default. `--allow-before-active` hidden behind a warning; measured once on Preview. |
+| 2 | Split before activation? | Yes, once the registration is in a Cardano block (revised 2026-12-22). Measured on preprod (key A), not yet on mainnet. `plan` has one wait; `check` says SPLIT next before activation, with `split --allow-before-active`. `split` still asks Midnight unless given the flag, which is shown in `--help`. |
 | 3 | Per-UTXO view | Aggregate fallback for v0.1; use the subscription where it works, tried on Preview's public indexer. |
 | 4, 5 | | Answered above. |
 | 6 | Registration fee | Allowance, labeled as one. |
@@ -585,7 +593,7 @@ Preprod stays in the network table; Mainnet and Preprod need
 | 8 | Outputs per transaction | Refuse above the computed limit. |
 | 9 | Signing helpers | `assemble` command; no signer page; document cardano-cli, cardano-hw-cli and custodian paths. |
 | 10 | Destination | One address: `--to`, default the largest cNIGHT input's address. |
-| 11 | Decay of the consolidated UTXO | Warn in `plan` and `check`: split right after activation. What the split gives up is per F9 (corrected 2026-12-22: the old DUST decays as the new grows; it is not lost outright). |
+| 11 | Decay of the consolidated UTXO | Warn in `plan` and `check`: split as soon as the registration is in a Cardano block (revised 2026-12-22; was "after activation"). What the split gives up is per F9 (corrected 2026-12-22: the old DUST decays as the new grows; it is not lost outright). |
 | 12 | Naming | "the NIGHT Estimator", default `https://night-fee-estimator.vercel.app`, any base URL. |
 | 13 | What READY means | Midnight is generating; a wallet sees it only on wallet SDK 2.x with an indexer on 4.4.101+. |
 | 14 | Build the registration (added 2026-12-16) | `register`, with decisions in `docs/drafts/register-design.md` §10: stake key the only required signer; `assemble` re-checks online by default; TTL 24 h; DUST keys up to 33 bytes whose length byte matches; rotation by default, `--no-rotate` to opt out (revised 2026-12-17, after the node source showed pre-registration cNIGHT never counts). |

@@ -71,8 +71,8 @@ describe('plan, sized by daily burn', () => {
     expect(p.ready.capHours.value).toBeCloseTo(604815 / 3600, 9);
     expect(p.ready.readyHours).toBe(p.ready.shareHours.value);
     const ready = p.timeline.filter((s) => s.ready);
-    expect(ready.map((s) => s.step)).toEqual([6]);
-    expect(p.timeline.find((s) => s.step === 7)?.ready).toBeUndefined();
+    expect(ready.map((s) => s.step)).toEqual([5]);
+    expect(p.timeline.find((s) => s.step === 6)?.ready).toBeUndefined();
   });
 
   it('adds the ADA lines up, shows both registration values and labels the fee as an allowance', async () => {
@@ -90,22 +90,27 @@ describe('plan, sized by daily burn', () => {
     for (const line of Object.values(a)) expect(line.source).toMatch(/^(derived|constant|allowance):/);
   });
 
-  it('dates the timeline with 12 h waits on mainnet', async () => {
+  it('dates the timeline with one 12 h wait on mainnet: the split goes in once the registration is in a block', async () => {
     const p = await planFor('daily-burn');
+    expect(p.timeline.map((s) => s.step)).toEqual([1, 2, 3, 4, 5, 6]);
     const at = Object.fromEntries(p.timeline.map((s) => [s.step, hoursAfterStart(s.earliest)]));
     expect(at[1]).toBe(0);
-    expect(at[3]).toBe(12);
+    expect(at[2]).toBe(0);
+    expect(at[3]).toBe(0);
     expect(at[4]).toBe(12);
-    expect(at[5]).toBe(24);
-    // DUST counts from the split's block (step 4), but READY cannot come before the split is active (step 5).
-    expect(at[6]).toBeCloseTo(12 + Math.max(p.ready.shareHours.value, 12), 3);
-    expect(at[7]).toBeCloseTo(12 + Math.max(p.ready.capHours.value, 12), 3);
+    expect(p.timeline.filter((s) => s.addsHours === 12).map((s) => s.step)).toEqual([4]);
+    expect(p.timeline[2].name).toBe('Split: sign and submit, once the registration is in a Cardano block');
+    expect(p.timeline[3].name).toBe('Registration and split become active on Midnight');
+    // DUST counts from the split's block (step 3), but READY cannot come before Midnight applies it (step 4).
+    expect(at[5]).toBeCloseTo(Math.max(p.ready.shareHours.value, 12), 3);
+    expect(at[6]).toBeCloseTo(Math.max(p.ready.capHours.value, 12), 3);
   });
 
-  it('dates the timeline with 2.5 h waits on Preview', async () => {
+  it('dates the timeline with one 2.5 h wait on Preview', async () => {
     const p = await planFor('daily-burn', 'preview');
-    expect(hoursAfterStart(p.timeline[2].earliest)).toBe(2.5);
-    expect(hoursAfterStart(p.timeline[4].earliest)).toBe(5);
+    expect(hoursAfterStart(p.timeline[2].earliest)).toBe(0);
+    expect(hoursAfterStart(p.timeline[3].earliest)).toBe(2.5);
+    expect(p.timeline.reduce((h, s) => h + s.addsHours, 0)).toBeCloseTo(Math.max(p.ready.capHours.value, 2.5), 3);
   });
 
   it('carries the warnings the review asked for', async () => {
@@ -113,7 +118,8 @@ describe('plan, sized by daily burn', () => {
     const codes = p.warnings.map((w) => w.code);
     expect(codes).toEqual(expect.arrayContaining(['splitSoon', 'perUtxoCoinMeasured', 'readyMeaning', 'doNotRegisterTwice']));
     const splitSoon = p.warnings.find((w) => w.code === 'splitSoon')?.message;
-    expect(splitSoon).toMatch(/right after the registration becomes active: that is the best time/);
+    expect(splitSoon).toMatch(/Split as soon as the registration is in a Cardano block, with `split --allow-before-active`; there is no need to wait for Midnight to apply it \(measured on preprod; not yet on mainnet\)/);
+    expect(splitSoon).toMatch(/nothing has been generated yet, so the split gives nothing up/);
     expect(splitSoon).toMatch(/the DUST already generated decays at the rate the new ones grow\. The total stays flat until that DUST is spent or has decayed, then grows again/);
     expect(splitSoon).toMatch(/costs nothing for an idle key at its cap; a key below its cap, or one spending steadily, loses the growth it would have had/);
     expect(splitSoon).toMatch(/the new coins carry the concurrency once they have ramped/);
@@ -132,7 +138,7 @@ describe('plan, sized by a peak', () => {
       const p = await planFor(name);
       expect(p.ready.readyBy).toBe('cap');
       expect(p.ready.readyHours).toBe(p.ready.capHours.value);
-      expect(p.timeline.filter((s) => s.ready).map((s) => s.step)).toEqual([7]);
+      expect(p.timeline.filter((s) => s.ready).map((s) => s.step)).toEqual([6]);
       // The share time is still shown.
       expect(p.ready.shareHours.value).toBeGreaterThan(0);
     });
