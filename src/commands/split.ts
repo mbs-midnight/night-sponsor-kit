@@ -22,7 +22,7 @@ export interface SplitCliOptions {
 }
 
 export const BEFORE_ACTIVE_WARNING =
-  'WARNING: --allow-before-active skips asking Midnight whether it has applied the registration. This is undocumented and unmeasured: a cNIGHT UTXO created before Midnight applies the registration may never count, and the DUST it would generate is lost until it is moved again.';
+  'NOTE: --allow-before-active builds the split without asking Midnight whether it has applied the registration. The registration only has to be in a Cardano block: Midnight reads Cardano in order, so it applies the registration before the split\'s UTXOs, and they count from the split\'s block. This is measured on preprod (key A, 2026-12-17: a split in a later Cardano block than the registration, made before Midnight applied it, had all 10 UTXOs counted from the split\'s block); not yet measured on mainnet.';
 
 export interface SplitDeps extends CheckDeps {
   /** Replaces the chain reads (tests replay recorded facts). */

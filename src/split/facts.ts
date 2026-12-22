@@ -101,7 +101,7 @@ export function decideSplit(f: SplitFacts, o: SplitOptions): SplitDecision {
     const s = f.midnight?.status;
     const following = s?.utxoTxHash === reg.tx && s?.utxoOutputIndex === reg.ix;
     if (!s || !s.registered || (s.utxoTxHash && !following)) {
-      return refused(`Midnight has not picked up the registration ${refOf(reg)} yet (made ${hoursAgo(f.now, reg.time)} ago; it takes ${waitText(net)}). A UTXO created before Midnight applies the registration may never count. Run \`night-sponsor-kit check\` until it says SPLIT next. ${NO_REREGISTER}`);
+      return refused(`Midnight has not picked up the registration ${refOf(reg)} yet (made ${hoursAgo(f.now, reg.time)} ago; it takes ${waitText(net)}). You don't need to wait: add --allow-before-active to split now. The registration is in a Cardano block, and Midnight applies it before the split's UTXOs, which count from the split's block. This is measured on preprod (key A, 2026-12-17: a split in a later Cardano block than the registration, made before Midnight applied it, had all 10 UTXOs counted from the split's block); not yet measured on mainnet. ${NO_REREGISTER}`);
     }
   }
 

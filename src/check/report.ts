@@ -169,22 +169,6 @@ export function report(facts: CheckFacts): CheckReport {
     return done('REGISTRATION ok', `registered once, ${hours(regAge)} ago, and the key holds cNIGHT. Run check again without --cardano-only to check Midnight.`, 0);
   }
 
-  // ---- Midnight picked it up? ----------------------------------------------
-  const following = m.status.utxoTxHash === reg.tx && m.status.utxoOutputIndex === reg.ix;
-  const pickedUp = m.status.registered && (following || !m.status.utxoTxHash);
-  if (!pickedUp) {
-    const what = m.status.registered ? `Midnight still follows an older registration, ${m.status.utxoTxHash}#${m.status.utxoOutputIndex}` : 'Midnight has not picked it up yet';
-    if (sinceAge < WAIT) return done('WAIT FINDING', `${sinceWhat} and ${what}. It takes ${waitText(net)}, so not before ${when(since + WAIT * 3600)}. ${NO_REREGISTER}`);
-    if (sinceAge < ESCALATE_HOURS) return done('WAIT FINDING', `${sinceWhat} and ${what} (it takes ${waitText(net)}). Check again; escalate only after ${when(since + ESCALATE_HOURS * 3600)}. ${NO_REREGISTER}`);
-    return done('ESCALATE FINDING', `${sinceWhat} and ${what}. Open a servicedesk issue with this output (${RUNBOOKS.afterRegistration}, Diagnose 1). ${NO_REREGISTER}`);
-  }
-  if (reg.dust && m.status.dustAddress && dustBech(reg.dust) !== m.status.dustAddress) {
-    return done('ESCALATE FINDING', `the DUST address on Cardano (${dustBech(reg.dust)}) and on Midnight (${m.status.dustAddress}) differ. Open a servicedesk issue with this output. ${NO_REREGISTER}`);
-  }
-  if (facts.expectDust && facts.expectDust !== reg.dust) {
-    return done('DUST ADDRESS FINDING', `DUST is generated for ${dustBech(reg.dust)}, not for the DUST address given (${dustBech(facts.expectDust)}). The DUST goes to the other address's wallet. See ${RUNBOOKS.afterRegistration}, Diagnose 3. ${NO_REREGISTER}`);
-  }
-
   // ---- Layout: has the split happened? --------------------------------------
   const plan = facts.plan;
   const sizes = utxos.map((u) => u.star).sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
@@ -209,6 +193,29 @@ export function report(facts: CheckFacts): CheckReport {
   // one transaction in flight. Let the counting below decide (WAIT, then GENERATING). A UTXO made
   // before the registration, or while there were two, never counts: it needs the split anyway.
   const single = !plan && utxos.length === 1 && utxos[0].time >= reg.time && !windows.some(([a, b]) => utxos[0].time >= a && utxos[0].time < b);
+  // ---- Midnight picked it up? ----------------------------------------------
+  const following = m.status.utxoTxHash === reg.tx && m.status.utxoOutputIndex === reg.ix;
+  const pickedUp = m.status.registered && (following || !m.status.utxoTxHash);
+  if (!pickedUp) {
+    // No need to wait for Midnight to split: once the registration is in a Cardano block, Midnight applies it
+    // before the split's UTXOs, which count from the split's block (preprod, key A, 2026-12-17; not yet mainnet).
+    // Measured only for a plain registration, so not after a duplicate was removed (since > reg.time): WAIT there.
+    const wrongDust = facts.expectDust !== undefined && facts.expectDust !== reg.dust;
+    if (!layoutOk && !single && since === reg.time && sinceAge < ESCALATE_HOURS && !wrongDust) {
+      return done('SPLIT next', `registered once, in a Cardano block ${hours(sinceAge)} ago; Midnight has not applied it yet (it takes ${waitText(net)}, so not before ${when(since + WAIT * 3600)}). The cNIGHT is in ${utxos.length} UTXO(s)${plan ? `, not the plan's ${plan.utxoCount} equal ones` : ''}. Split now, without waiting: \`night-sponsor-kit split ${facts.stake}${plan ? ' --plan <plan.json>' : ''} --allow-before-active\`. Midnight reads Cardano in order, so it applies the registration before the split's UTXOs, and they count from the split's block: measured on preprod (key A, 2026-12-17), not yet on mainnet. ${splitCost(m.registrations.filter((r) => r.valid && r.dustAddress === m.status.dustAddress && m.status.registered), utxos.length, held, facts.now)} ${NO_REREGISTER}`);
+    }
+    const what = m.status.registered ? `Midnight still follows an older registration, ${m.status.utxoTxHash}#${m.status.utxoOutputIndex}` : 'Midnight has not picked it up yet';
+    if (sinceAge < WAIT) return done('WAIT FINDING', `${sinceWhat} and ${what}. It takes ${waitText(net)}, so not before ${when(since + WAIT * 3600)}. ${NO_REREGISTER}`);
+    if (sinceAge < ESCALATE_HOURS) return done('WAIT FINDING', `${sinceWhat} and ${what} (it takes ${waitText(net)}). Check again; escalate only after ${when(since + ESCALATE_HOURS * 3600)}. ${NO_REREGISTER}`);
+    return done('ESCALATE FINDING', `${sinceWhat} and ${what}. Open a servicedesk issue with this output (${RUNBOOKS.afterRegistration}, Diagnose 1). ${NO_REREGISTER}`);
+  }
+  if (reg.dust && m.status.dustAddress && dustBech(reg.dust) !== m.status.dustAddress) {
+    return done('ESCALATE FINDING', `the DUST address on Cardano (${dustBech(reg.dust)}) and on Midnight (${m.status.dustAddress}) differ. Open a servicedesk issue with this output. ${NO_REREGISTER}`);
+  }
+  if (facts.expectDust && facts.expectDust !== reg.dust) {
+    return done('DUST ADDRESS FINDING', `DUST is generated for ${dustBech(reg.dust)}, not for the DUST address given (${dustBech(facts.expectDust)}). The DUST goes to the other address's wallet. See ${RUNBOOKS.afterRegistration}, Diagnose 3. ${NO_REREGISTER}`);
+  }
+
   if (!layoutOk && !single) {
     return done('SPLIT next', `registered once and active on Midnight, and the cNIGHT is in ${utxos.length} UTXO(s)${plan ? `, not the plan's ${plan.utxoCount} equal ones` : ''}. Run \`night-sponsor-kit split ${facts.stake}${plan ? ' --plan <plan.json>' : ''}\` soon. ${splitCost(m.registrations.filter((r) => r.valid && r.dustAddress === m.status.dustAddress), utxos.length, held, facts.now)} ${NO_REREGISTER}`);
   }

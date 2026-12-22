@@ -174,7 +174,7 @@ export function registerSummaryText(s: RegisterSummary, files: { prefix: string;
     lines.push('');
   } else if (s.rotate === false) {
     lines.push('WARNING: built with --no-rotate. The cNIGHT this stake key already holds stays where it is, and Midnight never counts a cNIGHT UTXO created');
-    lines.push('  before the registration: it generates no DUST until it moves. Run split once the registration is active.');
+    lines.push('  before the registration: it generates no DUST until it moves. Run split --allow-before-active once the registration is in a Cardano block.');
     lines.push('');
   }
   lines.push(`Mint: +1 auth token ${s.authPolicy}."" (the validator's own policy), redeemer Create = Constr0[]`);

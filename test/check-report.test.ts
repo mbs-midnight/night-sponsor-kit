@@ -121,6 +121,52 @@ describe('wording', () => {
     });
   });
 
+  describe('SPLIT next once the registration is in a Cardano block', () => {
+    // Recorded after activation; Midnight's view set back to "not applied yet", 1 h after the registration.
+    const before = (h = 1): CheckFacts => {
+      const facts = structuredClone(get('e2e-preview-split-next').facts);
+      facts.history = { ...facts.history!, events: [] }; // a plain registration: no duplicate before it
+      facts.now = facts.live[0].time + h * 3600;
+      facts.midnight!.status = { ...facts.midnight!.status, registered: false, utxoTxHash: null, utxoOutputIndex: null, currentCapacity: 0n, generationRate: 0n, nightBalance: 0n };
+      facts.midnight!.registrations = [];
+      if (facts.midnight!.perUtxo) facts.midnight!.perUtxo.outputs = [];
+      return facts;
+    };
+
+    it('says split now, with --allow-before-active, before Midnight applies the registration', () => {
+      const r = report(before());
+      expect(r.verdict).toBe('SPLIT next');
+      const v = verdictLine(r.lines);
+      expect(v).toMatch(/registered once, in a Cardano block 1\.0 h ago; Midnight has not applied it yet/);
+      expect(v).toMatch(/Split now, without waiting: `night-sponsor-kit split stake_test1\S+ --plan <plan\.json> --allow-before-active`/);
+      expect(v).toMatch(/measured on preprod \(key A, 2026-12-17\), not yet on mainnet/);
+      expect(v).toMatch(/Midnight has generated no DUST on the current cNIGHT, so the split gives nothing up: now is the best time to split/);
+      expect(v).toMatch(/Do not register again\.$/);
+    });
+
+    it('past the escalation time it escalates instead', () => {
+      expect(report(before(30)).verdict).toBe('ESCALATE FINDING');
+    });
+
+    it('a DUST address other than --dust is reported first', () => {
+      const facts = before();
+      facts.expectDust = 'ab'.repeat(32);
+      expect(report(facts).verdict).toBe('WAIT FINDING');
+    });
+
+    it('after a duplicate was removed it still waits (measured only for a plain registration)', () => {
+      expect(run('e2e-preview-wait-after-removal').verdict).toBe('WAIT FINDING');
+    });
+
+    it('one UTXO re-created in the registration, no plan: nothing to split, so WAIT', () => {
+      const facts = structuredClone(get('split-next').facts);
+      facts.now = facts.live[0].time + 3600;
+      facts.midnight!.status = { ...facts.midnight!.status, registered: false, utxoTxHash: null, utxoOutputIndex: null };
+      facts.midnight!.registrations = [];
+      expect(report(facts).verdict).toBe('WAIT FINDING');
+    });
+  });
+
   describe('SPLIT next: what the split gives up', () => {
     const line = (): string => verdictLine(run('e2e-preview-split-next').lines);
 
