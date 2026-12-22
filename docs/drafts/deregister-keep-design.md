@@ -276,6 +276,45 @@ Expected, from §2:
   GENERATING (one UTXO, no plan). DUST ÷ rate gives the start, as on 2026-12-18.
 - The removed locks come back in the change.
 
+**Result, measured 2026-12-21 to 22.** The two DApp registrations were replaced by
+`e2e/make-duplicate.ts` (the DApp lists only Lace), which builds the same transaction.
+Both were sent to throwaway Midnight wallets. All times below are Cardano block times.
+
+| | Transaction | Block | Time |
+|---|---|---|---|
+| Duplicate 1 | `769e56dd…6b41` | 5556162 | 15:31:40Z |
+| Duplicate 2 | `d0bf6b7d…18a1` | 5556173 | 15:35:14Z |
+| `deregister --keep` | `ae2ec04c…700b` | 5556194 | 15:40:51Z |
+
+Key D's per-UTXO subscription (`dustGenerations` on Demeter, block 3943700) shows:
+- **(a) Generation from `b1391f7d…#1` stopped at duplicate 1's block.** That output has
+  ctime 1797617018 (the registration) and dtime **1797867100**, which is 15:31:40Z.
+- **(b) Nothing counted in between.** No output has a ctime between duplicate 1's block and
+  the deregister's. The cNIGHT that duplicates 1 and 2 re-created was never counted.
+- **(c) Counting restarted at the deregister's block.** The one generating output has
+  ctime **1797867651**, which is 15:40:51Z, with initialValue 0. It is backed by the
+  re-created `ae2ec04c…#0`.
+
+The gap is **551 s**, 9 min 11 s of Cardano time. At 8,267 SPECK per STAR per second on
+1000 NIGHT, that is **4.555 DUST of generation lost**. That is the measured cost of one
+duplicate removed within minutes.
+
+The larger cost is the reset. The old output stops growing at its dtime (2,067.4 DUST, from
+250,082 s of generation) and decays. The new output starts again from 0 and needs 6.3 more
+days to reach the cap. A rotation re-creates the cNIGHT, so the reset comes with any
+duplicate that rotates, whether `--keep` removes it after 9 minutes or after 9 days. What
+the deregister's timing changes is only the gap.
+
+The indexer polls every 2 minutes (`e2e/dup-cost-poll.ts`, on Blockfrost) agree:
+- registered with 2,455.48 DUST at 04:34:17Z on Dec 22;
+- unregistered with 0 from 04:36:17Z to 04:44:21Z;
+- registered again from 04:46:21Z, at 389.50 DUST;
+- at 08:58:11Z, 514.30 DUST, which ÷ rate is a start within 30 s of 15:40:51Z (the indexer
+  computes at its own tip).
+
+That puts Midnight's lag at about 13 h 04 min this time. `check` after the deregister says
+GENERATING: 1 live registration, the 1000 NIGHT counted, 1 decaying output.
+
 (Key C could be used instead of a fresh key D. It's generating now, so it would also show a
 generating key stopping and starting again. But it's the only clean record of rotation at
 registration, so I'd rather leave it alone.)
