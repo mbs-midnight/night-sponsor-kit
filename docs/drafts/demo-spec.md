@@ -1,8 +1,10 @@
-# night-sponsor-kit web demo: spec (draft, 2026-12-22, revised)
+# night-sponsor-kit web demo: spec (draft, 2026-12-22, approved with changes)
 
-> **This is a demo of the sponsor kit, not a registration site.** To register on mainnet, use the cNgD DApp. Check for an existing registration first (for example with `night-sponsor-kit check`), and register once.
+> **This is a demo of the sponsor kit, not a place to register.** To register on mainnet, use the cNgD DApp, after checking that you haven't registered already.
 
-The first screen says the same, word for word, above everything else.
+The first screen shows exactly these two sentences, above everything else. They name no commands.
+
+**Status:** spec only. Building starts after the mainnet results are in and the go-ahead is given.
 
 **Audience:** commercial people and prospects. It shows what provisioning a DUST sponsor looks like, on real preprod data, without a terminal. No code yet.
 
@@ -14,7 +16,7 @@ The first screen says the same, word for word, above everything else.
 ## Phase 1: a static site, no server
 
 **How the data gets there.** A scheduled GitHub Action, on the same model as the estimator's `refresh.yml`:
-- Every 30 min it runs the kit's own `check --json` on the live example wallets, plus `register`, `split` and `deregister --keep` for the review screen.
+- Every 30 min it runs the kit's own `check --json` on the live example wallets. That is all it runs.
 - It publishes the results as JSON next to the static site.
 - The browser only reads that JSON. No kit code runs in a browser.
 
@@ -38,8 +40,9 @@ The first screen says the same, word for word, above everything else.
 
    - Each card shows `check`'s verdict, its lines in plain language, and the per-UTXO DUST.
    - If a live wallet has left its stage (someone repaired the duplicate, or the ready key spent), its card says so and shows its last snapshot from that stage, with the date. The Action opens an issue.
+- **No screen attributes a duplicate to the cNgD DApp.** The duplicated example wallet is labeled as made with a test script.
 
-2. **Replay 1: key D, from 2026-12-18.** About 90 s in total, at variable speed, with the clock slowing to near real time at each key event:
+2. **Replay 1: key D, from 2026-12-18.** Key D's duplicates were made on purpose, with a test script, to measure what a duplicate costs. The replay says so on screen. About 90 s in total, at variable speed, with the clock slowing to near real time at each key event:
    - the registration;
    - Midnight applying it, and generation starting;
    - duplicate 1, after which generation stops;
@@ -50,17 +53,17 @@ The first screen says the same, word for word, above everything else.
 
    It plays from recorded `check` JSON and indexer polls, with addresses stripped, committed under `demo/`. A "Replay of recorded preprod data" banner and the true timestamp stay on screen.
 
-3. **Replay 2: the concurrency run, Preview, 2026-12-13.** Labeled "The sponsor's own transactions, on Preview (not preprod, not user transactions)". From `e2e/out/7-concurrency.json`:
-   - 11 coins: the 10 from the split, plus 1 older coin that still held DUST.
-   - 11 transactions were built and held at once, each taking a different coin. A 12th was refused because no coin was free.
-   - All 11 were submitted within 16.9 s and were in blocks 22.5 s after the first submit.
+3. **Replay 2: the clean 10-coin concurrency run, Preview, 2026-12-13 05:23Z.** Labeled "The sponsor's own transactions, on Preview (not preprod, not user transactions)". From its raw output, `e2e/out/7b-concurrency-clean.json`, which matches the build table in `docs/e2e-preview.md`:
+   - 10 coins, all from the split.
+   - 10 transactions were built and held at once, each taking a different coin. The 11th was refused because no coin was free.
+   - All 10 were submitted together in 18.4 s, and all 10 are in Preview block 519755 (05:23:06Z).
 
-4. **Review screen for register, split and repair** (`deregister --keep`): what you would sign, in plain language, built from the `summary.json` that the Action produced for an example wallet:
+4. **Review screen for register, split and repair** (`deregister --keep`): what you would sign, in plain language, from the kit's own `summary.json`:
    - register for the unregistered key;
    - split for key C;
    - repair for the duplicated key.
 
-   Only the summary is published, never the CBOR. Nothing is signable.
+   The three summaries are built once with the CLI and committed as fixtures under `demo/`. Each screen is labeled "Example, built <date>". The CBOR is never committed, and nothing is signable.
 
 **Secrets.** The Demeter key is a GitHub Actions secret, used through `--env-file` in the job. Before publishing, the job fails if any output contains the key or the header name. Koios is public. Phase 1 holds no seed.
 
@@ -95,14 +98,14 @@ Connecting a preprod wallet to build, sign and submit register, split or repair 
 
 | | Build | Run per month |
 |---|---|---|
-| Phase 1 | 5–8 dev-days: Action and JSON publishing 1–2, front end with cards, freshness and review screen 2–3, two replays 2–3 | About $0: GitHub Pages and Actions, Demeter at about 4 wallets every 30 min, Koios public. Operator: keep the four live wallets at their stage, about 1 h a month |
+| Phase 1 | 5–8 dev-days: Action and JSON publishing 1, the three fixture summaries 0.5, front end with cards, freshness and review screen 2–3, two replays 2–3 | About $0: GitHub Pages and Actions, Demeter at about 4 wallets every 30 min, Koios public. Operator: keep the four live wallets at their stage, about 1 h a month |
 | Phase 2 gate | 1–2 dev-days | — |
 | Phase 2 after the gate | 6–10 dev-days: sponsor service from private-party 2–4, browser flow with the ephemeral key and the ten-at-once view 2–3, abuse limits and deploy 2–3 | Container and proof server (4–8 GB RAM), about $30–80. Sponsor DUST: free on preprod, regenerates. About 1 h a week of checking |
 
 ## If phase 1 must be cut further
 
-1. Replay 2.
-2. The ramping card.
-3. Variable speed in replay 1: play it at a fixed speed instead.
+1. The ramping card.
+2. Variable speed in replay 1: play it at a fixed speed instead.
+3. Replay 2.
 
 Keep, whatever is cut: the first-screen notice, the live cards with freshness, replay 1, the review screen built from the real summary, and the test-network label.
