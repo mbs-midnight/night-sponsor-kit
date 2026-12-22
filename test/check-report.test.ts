@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fromJson, type CheckFacts } from '../src/check/facts.js';
-import { duplicateWindows, dust, report, type Verdict } from '../src/check/report.js';
+import { duplicateWindows, dust, report, splitCost, type Verdict } from '../src/check/report.js';
 import { FIXTURES } from './helpers.js';
 import { bech32Decode, bech32Encode } from '../src/cardano/address.js';
 import { NETWORKS } from '../src/networks.js';
@@ -121,8 +121,48 @@ describe('wording', () => {
     });
   });
 
-  it('SPLIT next warns about decay', () => {
-    expect(verdictLine(run('split-next-with-plan').lines)).toMatch(/starts decaying once the split spends them/);
+  describe('SPLIT next: what the split gives up', () => {
+    const line = (): string => verdictLine(run('e2e-preview-split-next').lines);
+
+    it('the old DUST decays at the rate the new UTXOs grow; the total stays flat, then grows', () => {
+      expect(line()).toMatch(/each new UTXO's DUST starts at zero, and the 105\.271978 DUST already generated decays at the rate the new ones grow/);
+      expect(line()).toMatch(/The total stays flat until that DUST is spent or has decayed \(by 2026-12-13T01:09:27Z, 3\.5 h from now\), then grows again/);
+    });
+
+    it('costs nothing at the cap when idle; below the cap or spending, the lost growth up to the old DUST', () => {
+      expect(line()).toMatch(/costs nothing for an idle key at its cap; a key below its cap, or one spending steadily, loses the growth it would have had, up to 105\.271978 DUST/);
+    });
+
+    it('one coin until the old DUST runs out; the new coins carry the concurrency once ramped', () => {
+      expect(line()).toMatch(/that DUST is in one coin \(one transaction in flight\); the new coins carry the concurrency once they have ramped/);
+      expect(verdictLine(run('split-next-with-plan').lines)).toMatch(/that DUST is in the current 121 coins/);
+    });
+
+    it('best right after registering; with nothing generated, says now is the best time', () => {
+      expect(line()).toMatch(/The best time to split is right after registering/);
+      const facts = structuredClone(get('e2e-preview-split-next').facts);
+      facts.midnight!.registrations = facts.midnight!.registrations.map((r) => ({ ...r, currentCapacity: 0n }));
+      const r = report(facts);
+      expect(r.verdict).toBe('SPLIT next');
+      expect(verdictLine(r.lines)).toMatch(/Midnight has generated no DUST on the current cNIGHT, so the split gives nothing up: now is the best time to split/);
+      expect(verdictLine(r.lines)).not.toMatch(/decays/);
+    });
+
+    it('never says "starts from zero" for the key as a whole, nor that DUST is lost to decay', () => {
+      expect(line()).not.toMatch(/start from zero|starts decaying once/);
+    });
+
+    it("key D's numbers: 2,067.4 DUST on 1000 NIGHT decays by the ledger's empty time", () => {
+      const text = splitCost([{ currentCapacity: 2_067_427_894_000_000_000n, generationRate: 8_267_000_000_000n, nightBalance: 1_000_000_000n }], 1, 1_000_000_000n, 1797867100);
+      expect(text).toMatch(/the 2067\.427894 DUST already generated/);
+      expect(text).toMatch(/by 2026-12-24T12:59:42Z, 2\.9 days from now/);
+    });
+
+    it('cNIGHT Midnight does not count yet: the split adds its generation on top', () => {
+      const text = splitCost([{ currentCapacity: 1_000_000_000_000_000n, generationRate: 8_267_000_000_000n, nightBalance: 1_000_000_000n }], 2, 1_500_000_000n, 0);
+      expect(text).toMatch(/The split also makes the 500 NIGHT Midnight doesn't count now generate, so the total also grows at that NIGHT's rate from the start/);
+      expect(text).toMatch(/that DUST is in the coins Midnight counts now/);
+    });
   });
 
   it('READY says what it means for a wallet', () => {

@@ -39,7 +39,7 @@ source wins and this table is updated.
 | F6 | The cNgD DApp locks a constant 1.58608 ADA (1,586,080 lovelace) in the registration UTXO, returned when the registration is removed, and asks for at least 2.5 ADA in total; the rest is the fee. The ledger minimum for that output (33-byte DUST key, 4,310 lovelace/byte) is **1,353,340** lovelace, which is what the leanest live mainnet registrations lock. | docs `guides/manage-dust`; DApp `src/config/transactionConstants.ts`@09b6db9; Koios sample of the mainnet validator, 2026-12-06 (`test/fixtures/koios/mainnet-registrations.json`) |
 | F7 | DUST parameters (Mainnet, Preprod and Preview identical as of 2026-09-30): `nightDustRatio` 5,000,000,000 SPECK per STAR (cap 5 DUST per NIGHT), `generationDecayRate` 8,267 SPECK per STAR per second, so time to cap = 604,815 s (about 7 days). Generation is linear. | docs `guides/manage-dust` (`DustParameters`); estimator `parameters.dust` |
 | F8 | Each registered NIGHT UTXO backs one DUST coin, and a wallet can have one transaction in flight per DUST coin. The wallet spends the smallest coin first, so the UTXOs should be equal. **Measured for Midnight-native NIGHT, and for cNIGHT on Preview (docs/e2e-preview.md: 10 coins, 10 in flight, the 11th refused).** | estimator `src/model.js` (concurrency comment, SDK 2.0.1 measurement 2026-12-06) |
-| F9 | Spending a generating NIGHT UTXO starts its DUST decaying. The new UTXOs start from zero. | docs `guides/manage-dust` |
+| F9 | Re-creating cNIGHT on the same DUST address: each new output starts at zero, and the old output decays at the rate the new ones grow. The total stays flat until the old DUST is spent or has decayed, then grows again. Cost: nothing for an idle key at its cap; a key below its cap, or one spending steadily, loses the growth it would have had, up to the old DUST. Only a changed DUST address starts the key's total from zero. **Checked on preprod key D, 2026-12-22: old + new outputs = 2,067.428 − 4.555 (a duplicate's gap) = 2,062.873 DUST.** | midnight-ledger `ledger/src/dust.rs` `DustOutput::updated_value`; docs `guides/manage-dust`; `docs/drafts/deregister-keep-design.md` §7 |
 | F10 | The indexer's `dustGenerationStatus` reads only the newest generating UTXO for a DUST address; `dustGenerations` aggregates all of them per registration. Neither lists individual cNIGHT UTXOs. The `dustGenerations(dustAddress, startIndex, endIndex)` subscription does, one item per DUST generation output (`value` STAR, `ctime`, `backingNight`). | `midnight-indexer` `schema-v4.graphql`; after-registration runbook, Root cause 6 |
 | F11 | Mainnet and Preprod Midnight indexers are served by Demeter (beta), header `dmtr-api-key`, one key per network; Blockfrost's preprod indexer ends 2026-12-30. Demeter serves the upstream v4 schema except the wallet operations `connect`, `disconnect` and `shieldedTransactions`. Preview's indexer is public. | https://demeter.run/docs/midnight (read 2026-12-21); docs/drafts/demeter-migration.md (checks 1–4 passed on preprod) |
 
@@ -187,9 +187,13 @@ Each step says what ends it, which is what `check` looks for.
 
 ### Warnings the plan always prints
 
-- **Split soon after activation.** Registration re-creates the cNIGHT (`register`:
-  one UTXO per address; the DApp: one UTXO); the split spends those UTXOs, and DUST
-  already generated on them decays.
+- **Split right after activation.** That is the best time, while there is little or no
+  DUST to lose. Registration re-creates the cNIGHT (`register`: one UTXO per address; the
+  DApp: one UTXO). The split re-creates it again for the same DUST address, so F9 applies:
+  the total stays flat until the old DUST is spent or has decayed. That costs nothing for an
+  idle key at its cap; a key below its cap, or one spending steadily, loses the growth it
+  would have had, up to the old DUST. Until it runs out, the old DUST is in the old coins
+  (one, after the DApp); the new coins carry the concurrency once they have ramped.
 - **One DUST coin per cNIGHT UTXO**: measured on Preview (docs/e2e-preview.md),
   not on Mainnet.
 - **READY means Midnight is generating.** A wallet shows the DUST only on
@@ -265,8 +269,10 @@ not run). Plain wording; every waiting state says **"Do not register again."**
 
 Verdicts, last line: `ADDRESS FINDING`, `REGISTRATION FINDING`, `WAIT
 FINDING`, `NIGHT FINDING`, `DUST ADDRESS FINDING`, `ESCALATE FINDING`,
-`SPLIT next` (active, cNIGHT still in one UTXO; also says "split soon: DUST
-generated on this UTXO decays after the split"), `RAMPING` (with the READY
+`SPLIT next` (active, cNIGHT still in one UTXO; also says what the split gives up, by
+F9: the DUST generated so far decays at the rate the new UTXOs grow, and by when; nothing
+for an idle key at its cap, else the growth it would have had, up to that DUST; one coin
+until it runs out; "now is the best time to split" if nothing has been generated), `RAMPING` (with the READY
 time), `READY` ("Midnight is generating for every UTXO; a wallet shows it on
 wallet SDK 2.x with an indexer on 4.4.101+").
 
@@ -579,7 +585,7 @@ Preprod stays in the network table; Mainnet and Preprod need
 | 8 | Outputs per transaction | Refuse above the computed limit. |
 | 9 | Signing helpers | `assemble` command; no signer page; document cardano-cli, cardano-hw-cli and custodian paths. |
 | 10 | Destination | One address: `--to`, default the largest cNIGHT input's address. |
-| 11 | Decay of the consolidated UTXO | Warn in `plan` and `check`: split soon after activation. |
+| 11 | Decay of the consolidated UTXO | Warn in `plan` and `check`: split right after activation. What the split gives up is per F9 (corrected 2026-12-22: the old DUST decays as the new grows; it is not lost outright). |
 | 12 | Naming | "the NIGHT Estimator", default `https://night-fee-estimator.vercel.app`, any base URL. |
 | 13 | What READY means | Midnight is generating; a wallet sees it only on wallet SDK 2.x with an indexer on 4.4.101+. |
 | 14 | Build the registration (added 2026-12-16) | `register`, with decisions in `docs/drafts/register-design.md` §10: stake key the only required signer; `assemble` re-checks online by default; TTL 24 h; DUST keys up to 33 bytes whose length byte matches; rotation by default, `--no-rotate` to opt out (revised 2026-12-17, after the node source showed pre-registration cNIGHT never counts). |

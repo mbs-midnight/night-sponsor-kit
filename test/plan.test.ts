@@ -112,7 +112,11 @@ describe('plan, sized by daily burn', () => {
     const p = await planFor('daily-burn');
     const codes = p.warnings.map((w) => w.code);
     expect(codes).toEqual(expect.arrayContaining(['splitSoon', 'perUtxoCoinMeasured', 'readyMeaning', 'doNotRegisterTwice']));
-    expect(p.warnings.find((w) => w.code === 'splitSoon')?.message).toMatch(/decay/);
+    const splitSoon = p.warnings.find((w) => w.code === 'splitSoon')?.message;
+    expect(splitSoon).toMatch(/right after the registration becomes active: that is the best time/);
+    expect(splitSoon).toMatch(/the DUST already generated decays at the rate the new ones grow\. The total stays flat until that DUST is spent or has decayed, then grows again/);
+    expect(splitSoon).toMatch(/costs nothing for an idle key at its cap; a key below its cap, or one spending steadily, loses the growth it would have had/);
+    expect(splitSoon).toMatch(/the new coins carry the concurrency once they have ramped/);
     expect(p.warnings.find((w) => w.code === 'splitSoon')?.message).toMatch(/`register` puts it back at the same addresses/);
     expect(p.timeline.find((s) => s.step === 2)?.name).toBe('Register once with `night-sponsor-kit register` (or in the cNgD DApp)');
     expect(p.warnings.find((w) => w.code === 'readyMeaning')?.message).toMatch(/wallet SDK 2\.x with an indexer on 4\.4\.101/);
