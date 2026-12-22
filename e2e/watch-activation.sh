@@ -37,7 +37,7 @@ while (( ${#keys[@]} > 0 )); do
     k="${entry%%=*}"; mode=""; [[ "$entry" == *=generate ]] && mode=generate
     tag="${k:0:20}"
     f="$out/$tag.log"
-    res=$(cd "$REPO" && npx tsx --env-file="$envfile" src/cli.ts check "$k" --network preprod 2>&1 | grep -v -i 'authorization\|project_id')
+    res=$(cd "$REPO" && npx tsx --env-file="$envfile" src/cli.ts check "$k" --network preprod 2>&1 | grep -v -i 'authorization\|project_id\|dmtr-api-key')
     { echo "=== $(date -u +%Y-%m-%dT%H:%M:%SZ)"; echo "$res"; } >> "$f"
     verdict=$(echo "$res" | tail -1)
     mid=$(echo "$res" | grep -m1 '^MIDNIGHT' || echo 'MIDNIGHT (no line)')

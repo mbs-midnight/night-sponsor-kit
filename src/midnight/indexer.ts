@@ -1,32 +1,60 @@
 // The Midnight indexer (GraphQL). INDEXER_URL overrides the network default;
-// INDEXER_AUTH_HEADER ("Name: value", e.g. "project_id: …" for Blockfrost) is
-// sent on every request and never printed.
-import { RemoteError, addSecret, hostOf, requestJson, type Fetcher } from '../http.js';
+// INDEXER_AUTH_HEADER ("Name: value", e.g. "dmtr-api-key: …" for Demeter) is
+// sent on every request, and on the subscription's WebSocket upgrade, and never
+// printed. A key is never put in a URL: the kit refuses an indexer URL that
+// carries one.
+import WebSocket from 'ws';
+import { RemoteError, addSecret, hostOf, redact, requestJson, type Fetcher } from '../http.js';
 import { UsageError, type NetworkConfig } from '../networks.js';
 
 export interface IndexerConfig {
   url: string;
   headers: Record<string, string>;
-  /** Where the per-UTXO subscription can be opened, if anywhere (see perUtxoGenerations). */
+  /** Where the per-UTXO subscription is opened (see perUtxoGenerations); it sends `headers` on the upgrade. */
   wsUrl: string | undefined;
 }
 
+/**
+ * Refuses an indexer URL that carries a key: user info, a query string, or a first host label
+ * that looks like a Demeter key (midnightgraphql1…, midnightrpc1…). Keys go in INDEXER_AUTH_HEADER.
+ * The URL itself is not printed; any key-like part is registered as a secret first, as a backstop.
+ */
+export function refuseKeyInUrl(name: string, value: string): void {
+  let u: URL;
+  try {
+    u = new URL(value);
+  } catch {
+    throw new UsageError(`${name} is not a URL`);
+  }
+  const label = u.hostname.split('.')[0];
+  const keyLabel = /^midnight(graphql|rpc)1/i.test(label);
+  if (keyLabel) addSecret(label);
+  if (u.username) addSecret(u.username);
+  if (u.password) addSecret(u.password);
+  for (const v of u.searchParams.values()) addSecret(v);
+  if (u.search) addSecret(u.search.slice(1));
+  if (keyLabel || u.username || u.password || u.search) {
+    throw new UsageError(`${name} must not carry a key (in the host name, the user info or the query string). Put the key in INDEXER_AUTH_HEADER, e.g. "dmtr-api-key: <key>", and use the plain endpoint URL.`);
+  }
+}
+
 export function indexerConfig(net: NetworkConfig, env: NodeJS.ProcessEnv): IndexerConfig {
+  if (env.INDEXER_URL?.trim()) refuseKeyInUrl('INDEXER_URL', env.INDEXER_URL.trim());
+  if (env.INDEXER_WS_URL?.trim()) refuseKeyInUrl('INDEXER_WS_URL', env.INDEXER_WS_URL.trim());
   const url = (env.INDEXER_URL?.trim() || net.indexerUrl).replace(/\/+$/, '');
   const raw = env.INDEXER_AUTH_HEADER?.trim();
   const headers: Record<string, string> = {};
   if (raw) {
     const m = /^([A-Za-z0-9-_]+)\s*:\s*(.+)$/.exec(raw);
-    if (!m) throw new UsageError('INDEXER_AUTH_HEADER must look like "Name: value", for example "project_id: <your Blockfrost project id>"');
+    if (!m) throw new UsageError('INDEXER_AUTH_HEADER must look like "Name: value", for example "dmtr-api-key: <your Demeter Midnight GraphQL key>"');
     headers[m[1]] = m[2].trim();
     addSecret(m[2].trim());
   }
   if (!raw && net.indexerNeedsAuth && !env.INDEXER_URL) {
-    throw new UsageError(`the ${net.key} Midnight indexer is on Blockfrost: set INDEXER_AUTH_HEADER="project_id: <a Midnight ${net.key} project id>" in your environment (never as an argument), or add --cardano-only.`);
+    throw new UsageError(`the ${net.key} Midnight indexer is on Demeter: set INDEXER_AUTH_HEADER="dmtr-api-key: <a Midnight GraphQL key for ${net.key}>" in your environment (never as an argument, never in a URL), or add --cardano-only.`);
   }
-  // Node's WebSocket cannot send custom headers, so the subscription is opened
-  // only where no header is needed, or at INDEXER_WS_URL if the user gives one.
-  const wsUrl = env.INDEXER_WS_URL?.trim() || (raw ? undefined : `${url.replace(/^http/, 'ws')}/ws`);
+  // The subscription goes to INDEXER_WS_URL, or <INDEXER_URL>/ws; the `ws` package sends the header on the upgrade.
+  const wsUrl = (env.INDEXER_WS_URL?.trim() || `${url.replace(/^http/, 'ws')}/ws`).replace(/\/+$/, '');
   return { url, headers, wsUrl };
 }
 
@@ -43,7 +71,7 @@ export function indexerClient(fetcher: Fetcher, net: NetworkConfig, cfg: Indexer
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...cfg.headers },
       body: JSON.stringify({ query: q, variables }),
     });
-    if (status === 401 || status === 403) throw new RemoteError(`the ${net.key} indexer (${hostOf(cfg.url)}) refused the credentials (HTTP ${status}): is INDEXER_AUTH_HEADER a Midnight ${net.key} project id?`);
+    if (status === 401 || status === 403) throw new RemoteError(`the ${net.key} indexer (${hostOf(cfg.url)}) refused the credentials (HTTP ${status}): is INDEXER_AUTH_HEADER a Midnight GraphQL key for ${net.key}? Demeter keys work on one network only.`);
     if (status !== 200) throw new RemoteError(`the ${net.key} indexer (${hostOf(cfg.url)}) answered HTTP ${status}`);
     if (body.errors?.length) throw new RemoteError(`the ${net.key} indexer answered: ${body.errors[0].message}`);
     if (!body.data) throw new RemoteError(`the ${net.key} indexer answered with no data`);
@@ -51,7 +79,14 @@ export function indexerClient(fetcher: Fetcher, net: NetworkConfig, cfg: Indexer
   };
   return {
     query,
-    perUtxo: (dustAddress, ownerPayload) => perUtxoGenerations(query, cfg.wsUrl, dustAddress, ownerPayload, ws),
+    perUtxo: async (dustAddress, ownerPayload) => {
+      // One retry before the caller falls back to the totals: a subscription can close early once and
+      // succeed the next time (seen on Demeter mainnet). A refused upgrade (bad key) is not retried.
+      const first = await perUtxoGenerations(query, cfg.wsUrl, dustAddress, ownerPayload, ws, cfg.headers);
+      if (first.error === undefined || /refused the WebSocket upgrade \(HTTP 40[13]\)/.test(first.error)) return first;
+      const second = await perUtxoGenerations(query, cfg.wsUrl, dustAddress, ownerPayload, ws, cfg.headers);
+      return second.error === undefined ? second : { error: `${second.error} (tried twice; the first attempt: ${first.error})` };
+    },
   };
 }
 
@@ -152,8 +187,32 @@ export interface MinimalWebSocket {
   send(data: string): void;
   close(): void;
 }
-export type WebSocketFactory = (url: string, protocol: string) => MinimalWebSocket;
-const defaultWebSocket: WebSocketFactory = (url, protocol) => new WebSocket(url, protocol) as unknown as MinimalWebSocket;
+export type WebSocketFactory = (url: string, protocol: string, headers: Record<string, string>) => MinimalWebSocket;
+
+/**
+ * The `ws` package, which can send headers on the upgrade (Node's built-in WebSocket cannot).
+ * A refused upgrade (401, 403, 429…) reaches onerror as "HTTP <status>".
+ */
+export const wsWebSocket: WebSocketFactory = (url, protocol, headers) => {
+  const s = new WebSocket(url, protocol, { headers, handshakeTimeout: 30_000 });
+  const m: MinimalWebSocket = {
+    onopen: null, onmessage: null, onerror: null, onclose: null,
+    send: (d) => s.send(d),
+    close: () => s.close(),
+  };
+  let refused = false;
+  s.on('open', () => m.onopen?.());
+  s.on('message', (d) => m.onmessage?.({ data: String(d) }));
+  s.on('unexpected-response', (_req, res) => {
+    refused = true;
+    m.onerror?.({ message: `the indexer refused the WebSocket upgrade (HTTP ${res.statusCode})` });
+    s.terminate();
+  });
+  s.on('error', (e) => { if (!refused) m.onerror?.(e); });
+  s.on('close', () => m.onclose?.());
+  return m;
+};
+const defaultWebSocket: WebSocketFactory = wsWebSocket;
 
 const SUBSCRIPTION_TIMEOUT_MS = 45_000;
 
@@ -169,8 +228,22 @@ export async function perUtxoGenerations(
   dustAddress: string,
   ownerPayload: string,
   ws: WebSocketFactory,
+  headers: Record<string, string> = {},
 ): Promise<PerUtxoResult> {
-  if (!wsUrl) return { error: 'the subscription needs a WebSocket URL that takes no header; set INDEXER_WS_URL to use it with this indexer' };
+  const r = await subscribeGenerations(query, wsUrl, dustAddress, ownerPayload, ws, headers);
+  // Backstop: no error text leaves here with a secret in it (a URL, a server message).
+  return r.error === undefined ? r : { error: redact(r.error) };
+}
+
+async function subscribeGenerations(
+  query: IndexerClient['query'],
+  wsUrl: string | undefined,
+  dustAddress: string,
+  ownerPayload: string,
+  ws: WebSocketFactory,
+  headers: Record<string, string>,
+): Promise<PerUtxoResult> {
+  if (!wsUrl) return { error: 'no WebSocket URL for the subscription; set INDEXER_WS_URL' };
   let tip: { height: number; hash: string };
   try {
     tip = (await query<{ block: { height: number; hash: string } }>('{ block { height hash } }')).block;
@@ -191,7 +264,7 @@ export async function perUtxoGenerations(
     };
     const timer = setTimeout(() => finish({ error: `no complete answer within ${SUBSCRIPTION_TIMEOUT_MS / 1000} s` }), SUBSCRIPTION_TIMEOUT_MS);
     try {
-      socket = ws(wsUrl, 'graphql-transport-ws');
+      socket = ws(wsUrl, 'graphql-transport-ws', headers);
     } catch (e) {
       clearTimeout(timer);
       resolve({ error: `could not open ${hostOf(wsUrl)}: ${e instanceof Error ? e.message : String(e)}` });

@@ -36,7 +36,7 @@ program
   .option('--dust <address>', 'check that DUST goes to this DUST address (mn_dust…)')
   .option('--cardano-only', 'skip the Midnight indexer (no INDEXER_AUTH_HEADER needed)')
   .option('--json <file>', 'also write the facts and the verdict as JSON')
-  .addHelpText('after', '\nEnvironment: INDEXER_URL, INDEXER_AUTH_HEADER ("project_id: …" for Blockfrost on mainnet and preprod), INDEXER_WS_URL, KOIOS_URL, KOIOS_TOKEN.\nExit codes: 0 READY; 2 a finding or still waiting; 1 could not run.')
+  .addHelpText('after', '\nEnvironment: INDEXER_URL, INDEXER_AUTH_HEADER ("dmtr-api-key: …" for Demeter on mainnet and preprod; never in a URL), INDEXER_WS_URL, KOIOS_URL, KOIOS_TOKEN.\nExit codes: 0 READY; 2 a finding or still waiting; 1 could not run.')
   .action(async (address: string, opts: { network?: string; plan?: string; dust?: string; cardanoOnly?: boolean; json?: string }) => {
     process.exitCode = await runCheck(address, opts, { ...realDeps(), readFile: readFileUtf8 });
   });
@@ -67,7 +67,7 @@ program
   .option('--out <prefix>', 'output file prefix: <prefix>.cbor.hex, .tx.json, .summary.txt, .summary.json', 'split')
   .option('--force', 'replace the output files if they exist')
   .addOption(new Option('--allow-before-active').hideHelp())
-  .addHelpText('after', '\nEnvironment: INDEXER_URL, INDEXER_AUTH_HEADER ("project_id: …" for Blockfrost on mainnet and preprod), KOIOS_URL, KOIOS_TOKEN.\nExit codes: 0 written; 2 refused (the reason is printed); 1 could not run.')
+  .addHelpText('after', '\nEnvironment: INDEXER_URL, INDEXER_AUTH_HEADER ("dmtr-api-key: …" for Demeter on mainnet and preprod; never in a URL), KOIOS_URL, KOIOS_TOKEN.\nExit codes: 0 written; 2 refused (the reason is printed); 1 could not run.')
   .action(async (address: string, opts: { plan?: string; network?: string; to?: string; ttlHours?: string; out?: string; force?: boolean; allowBeforeActive?: boolean }) => {
     process.exitCode = await runSplit(address, opts, { ...realDeps(), readFile: readFileUtf8 });
   });

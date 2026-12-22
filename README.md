@@ -111,10 +111,11 @@ are what Midnight has generated, before fees; a wallet's spendable balance is
 only visible to the wallet, and a wallet shows it only on wallet SDK 2.x with
 an indexer on 4.4.101 or later.
 
-Where the indexer serves it without a header (Preview's public indexer), `check`
-reads each DUST generation output through the `dustGenerations` subscription
-and compares them one to one with the cNIGHT UTXOs. Elsewhere it uses the
-indexer's totals and says so; set `INDEXER_WS_URL` to try the subscription.
+`check` reads each DUST generation output through the indexer's `dustGenerations`
+subscription and compares them one to one with the cNIGHT UTXOs. The subscription
+sends `INDEXER_AUTH_HEADER` on the WebSocket upgrade, so it works on Demeter as on
+Preview's public indexer. If the subscription fails, `check` uses the indexer's
+totals and says so.
 
 ## `register`
 
@@ -273,9 +274,9 @@ block. Do not register again.
 | `ESTIMATOR_URL` | `https://night-fee-estimator.vercel.app` | base for a bare query; any estimator on API version 2 |
 | `KOIOS_URL` | Koios for the network | Cardano reads, keyless |
 | `KOIOS_TOKEN` | none | optional, for Koios' higher rate limit; never printed |
-| `INDEXER_URL` | the network's Midnight indexer | Preview's is public; Mainnet and Preprod are on Blockfrost until 2027-01-31 |
-| `INDEXER_AUTH_HEADER` | none | `Name: value`, e.g. `project_id: <Midnight project id>` for Blockfrost; never printed |
-| `INDEXER_WS_URL` | Preview: the indexer's `/ws` | the subscription endpoint, if it takes no header |
+| `INDEXER_URL` | the network's Midnight indexer | Preview's is public; Mainnet and Preprod are on Demeter (`https://midnight-{mainnet,preprod}.midnight-graphql-m1.dmtr.host/api/v4/graphql`). Never put a key in it: the kit refuses a URL that carries one |
+| `INDEXER_AUTH_HEADER` | none | `Name: value`, e.g. `dmtr-api-key: <Midnight GraphQL key>` for Demeter (one key per network); sent on requests and on the subscription's upgrade; never printed |
+| `INDEXER_WS_URL` | `INDEXER_URL` + `/ws` | the subscription endpoint, if the indexer serves it elsewhere |
 
 ## Test cNIGHT on Cardano Preview
 
