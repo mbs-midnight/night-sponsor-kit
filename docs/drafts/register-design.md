@@ -575,10 +575,45 @@ Refusals:
 - On Midnight this is a deregistration and a registration in one transaction, applied in
   that order.
 
-**Open:** does cNIGHT created before the update keep generating DUST, now to the new
-address? The DApp rotates cNIGHT in the update, which suggests its authors think it
-doesn't. This needs a preprod measurement before `update` ships; until then `update` would
-rotate, or tell the user to split afterwards.
+**The DApp's update rotates cNIGHT** (checked 2026-12-22 at upstream HEAD `f854e6c`).
+`buildUpdateTransaction` in `src/lib/dustTransactionsUtils.ts` passes every cNIGHT UTXO
+in the wallet to `collectFrom`, with the comment "so all cNIGHT rotates = voiding the dust
+production". Register and deregister do the same.
+
+**So an update resets accumulated DUST.**
+- Each rotated cNIGHT UTXO is spent. Its DUST output gets a dtime at the update's block,
+  stops growing, and decays.
+- The re-created UTXOs start new outputs for the new DUST address with initialValue 0.
+- The DUST already generated stays with the old DUST address and decays. None of it moves
+  to the new one. The new address starts at 0, and reaches the cap after the full ramp:
+  about 7 days at 5 DUST per NIGHT.
+- Preprod key D measured the same mechanism on 2026-12-21. A rotation by duplicate 1 set
+  the old output's dtime at that block and stopped 2,067.4 DUST of capacity from growing.
+  The re-created cNIGHT later counted from 0 (`deregister-keep-design.md` §7, "Result").
+  That was a registration, not an update. An update applies a deregistration and a
+  registration in one block, so the key should have no counted gap, only the reset.
+  Confirm this with the first preprod `update`.
+
+**Still open:** without rotation, would cNIGHT created before the update keep generating,
+now to the new address? The DApp's authors seem to think not. The reset above applies
+either way, because DUST stays with its address. Until it's measured, `update` rotates,
+like `register` and `deregister --keep`.
+
+**`update` must warn about the reset before anything is signed:**
+- **Summary.** It gives the DUST the old address holds now (the indexer's
+  `currentCapacity` for the registration) and states that it stops at the update's block
+  and decays. It also says the new address starts at 0 and reaches the cap on a given
+  date. For example: "WARNING: updating resets DUST. The 3,364.4 DUST at
+  mn_dust_…k3 stops at this transaction's block and decays; it does not move.
+  mn_dust_…new starts at 0 and reaches the 5000 DUST cap about 7 days after Midnight
+  applies the update (~13 h after the block). Spend or use the old DUST first if you need
+  it."
+- **Below cap, or the indexer can't be read.** It says that too. An unknown balance is
+  not zero.
+- **Gate.** Without `--accept-dust-reset`, `update` prints the summary and the warning,
+  writes nothing to sign, and exits non-zero, as `deregister` does without `--all`.
+- **`check`.** No change. After the update it reports the new address as RAMPING from 0
+  and the old outputs as decaying, as it did for key D.
 
 Both commands share `register`'s machinery: collateral, two-step evaluation, the script data
 hash, the summary and `assemble`.
