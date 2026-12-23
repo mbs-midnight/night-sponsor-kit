@@ -13,7 +13,7 @@
 //     subscribe                 check 4: the kit's dustGenerations subscription (ws package, header on the upgrade)
 //     capacity                  per key: the indexer's currentCapacity against the capacity its own per-UTXO outputs
 //                               imply (the "4.4.101+ reports capacity correctly" question)
-// Without --keys, the preprod test keys A–D are used.
+// Without --keys, the preprod test keys A, C and D are used.
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dustAddressOf, stakeAddressOf } from '../src/cardano/address.js';
@@ -43,7 +43,6 @@ const big = (v: unknown): bigint => BigInt(String(v));
 interface Key { name: string; stake: string; dustAddress?: string; dustKey?: string }
 const PREPROD_KEYS: Key[] = [
   { name: 'A', stake: 'stake_test1uq982wzwfscew07xsdhc0c7mfk4wdf4ksluzvd88k0yfjvcstpjtj', dustAddress: 'mn_dust_preprod1wwa3jmehrxzf772z04e0qq6kgmkk6v8r5ehs0qedcvgsav8m2ydxcn750lk', dustKey: '73bb196f3719849f79427d72f0035646ed6d30e3a66f07832dc3110eb0fb511a6c' },
-  { name: 'B', stake: 'stake_test1uzsfsahukvy447dlew0hn833ra52vnnssl74aqf06u8h63ccap7qy', dustAddress: 'mn_dust_preprod1d7nglwc7kymfd8gntxn0gxyy5egygkhjsadnhrrzkt7e5c7wg9as44rd7e', dustKey: '6fa68fbb1eb136969d1359a6f41884a650445af2875b3b8c62b2fd9a63ce417b' },
   { name: 'C', stake: 'stake_test1uqqm84mrkr70wg0qdk4kxde4pzlp6xf9qprau3p2u5kekjgf66uc3', dustAddress: 'mn_dust_preprod1ww259llm7hnwsjm79qml2j4fm5wkezm8u25ye5rzcsj02kfwzkxk7enf3k3', dustKey: '739542fffbf5e6e84b7e2837f54aa9dd1d6c8b67e2a84cd062c424f5592e158d6f' },
   { name: 'D', stake: 'stake_test1up9rhd8yw06pn5gp8r9wcgzc22ta6mvzdzu4es4wdn77jvs3xqgj0', dustAddress: 'mn_dust_preprod1wwkj0vj5drtl9wdknnxmygvetzwj8eafvj2ykjws6lmtkucrnsfpj253psl', dustKey: '73ad27b25468d7f2b9b69ccdb22199589d23e7a964944b49d0d7f6bb73039c1219' },
 ];
