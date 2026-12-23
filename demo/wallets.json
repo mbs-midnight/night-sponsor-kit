@@ -5,13 +5,13 @@
       "id": "not-started",
       "stage": "not-started",
       "stake": null,
-      "todo": "operator wallet holding cNIGHT, never registered: not created yet"
+      "about": "live: a wallet holding cNIGHT, never registered (preprod key E)"
     },
     {
       "id": "registered-twice",
       "stage": "registered-twice",
       "stake": null,
-      "todo": "operator wallet with two live registrations, made on purpose with e2e/make-duplicate.ts: not created yet"
+      "about": "live: a wallet registered twice on purpose with e2e/make-duplicate.ts (preprod key F)"
     },
     {
       "id": "one-part",

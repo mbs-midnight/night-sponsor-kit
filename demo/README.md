@@ -33,9 +33,9 @@ Plain language on every screen; check's verdicts, wallet names and commands appe
 - Stake addresses are not committed. The job reads them from the secret `DEMO_WALLET_STAKES`,
   and a local run from `demo/wallets.local.json` (git-ignored), both `{"<wallet id>": "<stake address>"}`.
   They are also scanned for in the output.
-- Two live wallets are not set up yet (no stake address): an operator wallet holding
-  cNIGHT that was never registered, and one registered twice on purpose with
-  `e2e/make-duplicate.ts`. Their cards say "Live wallet coming soon" until then.
+- The five wallets: key E (holds cNIGHT, never registered), key F (registered twice on purpose
+  with `e2e/make-duplicate.ts`, 2026-12-23), key C (one part), key A (ten parts; also the
+  Building up recording). A wallet with no stake address shows "Live wallet coming soon".
 
 ## The scheduled job (`.github/workflows/demo.yml`)
 
@@ -67,4 +67,3 @@ stake addresses from `demo/wallets.local.json`.
 - After 26 December 2026: one read-only check of keys A and D. Key D confirms the end of the
   replay (the old balance empty, the total growing): then move `recordedThrough` in
   `replay-wrong.json`. Key A confirms Ready.
-- Create the two operator wallets.

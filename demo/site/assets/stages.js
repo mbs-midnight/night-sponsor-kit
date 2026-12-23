@@ -3,7 +3,7 @@ import { cardView, freshness } from './logic.js';
 
 header();
 const ORDER = [['not-started', 'not-started'], ['registered-twice', 'registered-twice'], ['working-one', 'one-part'], ['building-up', null], ['ready', 'ready']];
-const NAMES = { 'one-part': 'key C', ready: 'key A', 'building-up': 'key A' };
+const NAMES = { 'not-started': 'key E', 'registered-twice': 'key F', 'one-part': 'key C', ready: 'key A', 'building-up': 'key A' };
 const [live, recording] = await Promise.all([load('data/live.json'), load('data/recorded/building-up.json')]);
 const now = Math.floor(Date.now() / 1000);
 
