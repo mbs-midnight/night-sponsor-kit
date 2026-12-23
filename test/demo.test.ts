@@ -137,12 +137,17 @@ describe('demo screens: plain words', () => {
   });
   it('each screen carries its one label, in its words', () => {
     const src = (f: string) => readFileSync(join(SITE, f), 'utf8');
-    expect(src('assets/ten.js')).toContain("label('Recording', 'A real test on 13 December 2026, played back faster.')");
+    expect(src('assets/ten.js')).toContain("label('Recording', 'A real test on 13 December 2026, played back faster. The sponsor sent these ten itself; no users were involved.')");
     expect(src('assets/sign.js')).toContain("label('Real examples', 'The kit built these transactions. They can\\u2019t be signed here.')");
     expect(src('assets/stages.js')).toContain("label('Live', liveLabel(live, now))");
     expect(src('assets/wrong.js')).toMatch(/label\('Recording', `This happened to a real test wallet, .* Times are recorded; DUST amounts are calculated from them\. What it shows after \$\{through\} is calculated\.`\)/);
     expect(src('index.html')).toContain('Everything in this demo comes from real wallets on test networks, apart from figures marked as calculated. Nothing is simulated.');
     for (const f of ['ten.html', 'wrong.html', 'stages.html']) expect(src(f)).not.toMatch(/class="(banner|chip)"|refreshed every/);
+    // Setup stages says the registered-twice point once, on the card.
+    expect(src('stages.html')).not.toMatch(/makes no DUST until it is fixed/);
+    // What you would sign: the fee rounded, the exact one in engineer details.
+    expect(src('assets/sign.js')).toContain("el('dd', {}, `about ${fmt(Number(f.feeLovelace) / 1e6, 2)} ADA`)");
+    expect(src('assets/sign.js')).toContain('`fee: ${ada(f.feeLovelace)} (${f.feeLovelace} lovelace)`');
   });
   it('stale after 90 minutes or a failed refresh', () => {
     expect(freshness({ generatedAt: NOW - 90 * 60, refreshFailed: false }, NOW).stale).toBe(false);
@@ -160,11 +165,25 @@ describe('demo replays', () => {
     expect(new Date(wrongTotals(wrong, wrong.newStart).oldEmptyAt * 1000).toISOString()).toBe('2026-12-24T12:59:42.000Z');
     expect(wrong.newStart - wrong.oldStop).toBe(551);
   });
+  it('when it goes wrong: what it cost, in minutes and typical transactions at the estimator\'s mainnet fee', () => {
+    const gapDust = wrongTotals(wrong, wrong.oldStop).total - wrongTotals(wrong, wrong.newStart).total;
+    expect(Math.round((wrong.newStart - wrong.oldStop) / 60)).toBe(9);
+    expect(Math.round(gapDust / wrong.typicalFeeDust)).toBe(17);
+    expect(Math.round(Math.floor(wrongTotals(wrong, wrong.oldStop).total) / wrong.typicalFeeDust / 100) * 100).toBe(7700);
+    expect(wrong.typicalFeeSource).toMatch(/call_typical.*mainnet/);
+    const js = readFileSync(join(SITE, 'assets/wrong.js'), 'utf8');
+    expect(js).toContain('This one was fixed in ${gapMin} minutes. Left alone, the wallet would have gone on making nothing.');
+    expect(js).toContain('Enough for about ${txs(gapDust)} typical transactions.');
+    expect(js).toMatch(/The gap is \$\{gap\} s/);
+    expect(js).toMatch(/the typical fee on mainnet/);
+    expect(js).not.toMatch(/\$\{gap\} (seconds|s with)/);
+  });
   it('when it goes wrong: about 90 s, the clock passes each event at its step', () => {
     const k = wrongKeyframes(wrong);
     expect(k[k.length - 1][0]).toBe(90);
     expect(clockAt(k, 30)).toBe(wrong.oldStop);
     expect(clockAt(k, 50)).toBe(wrong.newStart);
+    expect(clockAt(k, 62)).toBe(wrong.newStart); // the gap step holds the clock at the fix
     expect([0, 8, 30, 40, 50, 60, 66, 89].map(stepAt)).toEqual([0, 1, 2, 3, 4, 5, 6, 6]);
   });
   it('ten at once: ten parts taken in the recorded order, then the eleventh has to wait, then all ten land', () => {

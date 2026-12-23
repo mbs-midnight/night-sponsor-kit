@@ -144,7 +144,8 @@ export function wrongTotals(fx, t) {
 export function wrongKeyframes(fx) {
   const { oldEmptyAt } = wrongTotals(fx, fx.newStart);
   const counted = fx.oldStart + fx.countedAfterHours * 3600;
-  return [[0, fx.oldStart], [8, counted], [30, fx.oldStop], [40, fx.third], [50, fx.newStart], [60, fx.newStart], [84, oldEmptyAt], [90, oldEmptyAt + 12 * 3600]];
+  // The clock holds at the fix through its step and the gap's (50 to 66 s), then runs to the old balance's end.
+  return [[0, fx.oldStart], [8, counted], [30, fx.oldStop], [40, fx.third], [50, fx.newStart], [66, fx.newStart], [84, oldEmptyAt], [90, oldEmptyAt + 12 * 3600]];
 }
 
 /** The recorded Unix time at replay second p. */

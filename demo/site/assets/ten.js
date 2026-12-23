@@ -2,7 +2,7 @@ import { header, label, load, el } from './common.js';
 import { fmt, tenFrames } from './logic.js';
 
 header();
-label('Recording', 'A real test on 13 December 2026, played back faster.');
+label('Recording', 'A real test on 13 December 2026, played back faster. The sponsor sent these ten itself; no users were involved.');
 const fx = await load('data/replay-ten.json');
 const lanes = document.getElementById('lanes');
 const caption = document.getElementById('caption');

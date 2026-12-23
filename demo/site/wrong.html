@@ -27,7 +27,9 @@ svg text { font-family: Inter, system-ui, sans-serif; }
 .figs { display: flex; flex-wrap: wrap; gap: 28px; padding-top: 10px; border-top: 1px solid var(--line); }
 .figs .v { font-family: var(--mono); font-size: 22px; } .figs .k { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
 .tag { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: #F1F5F9; color: var(--muted); }
-.costs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; margin-top: 12px; }
+.costs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 16px; margin-top: 12px; }
+@media (max-width: 720px) { .costs { grid-template-columns: minmax(0, 1fr); } }
+.costs .v.big { font-size: 34px; }
 .costs > div { border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 6px; }
 .costs .v { font-size: 26px; font-weight: 700; } .costs p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
 </style>
@@ -76,9 +78,10 @@ svg text { font-family: Inter, system-ui, sans-serif; }
   </div>
   <section class="panel" style="padding: 24px">
     <h2 style="margin: 0; font-size: 20px">What it cost</h2>
+    <p id="costlead" style="margin: 6px 0 0; font-size: 16px; line-height: 1.55; color: var(--ink-2)"></p>
     <div class="costs">
       <div style="background: #FEF2F2"><div class="v" style="color: var(--red-ink)" id="gapcost"></div><p id="gaptext"></p></div>
-      <div style="background: #FFF7ED"><div class="v" style="color: #9A3412" id="decaycost"></div><p id="decaytext"></p></div>
+      <div style="background: #FFF7ED"><div class="v big" style="color: #9A3412" id="decaycost"></div><p id="decaytext" style="font-weight: 600"></p><p id="decaywhy"></p></div>
     </div>
   </section>
   <details class="box">
