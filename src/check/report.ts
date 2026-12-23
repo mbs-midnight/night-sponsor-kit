@@ -198,11 +198,11 @@ export function report(facts: CheckFacts): CheckReport {
   const pickedUp = m.status.registered && (following || !m.status.utxoTxHash);
   if (!pickedUp) {
     // No need to wait for Midnight to split: once the registration is in a Cardano block, Midnight applies it
-    // before the split's UTXOs, which count from the split's block (preprod, key A, 2026-12-17; not yet mainnet).
+    // before the split's UTXOs, which count from the split's block (preprod, key A, 2026-12-17; mainnet, Dec 2026).
     // Measured only for a plain registration, so not after a duplicate was removed (since > reg.time): WAIT there.
     const wrongDust = facts.expectDust !== undefined && facts.expectDust !== reg.dust;
     if (!layoutOk && !single && since === reg.time && sinceAge < ESCALATE_HOURS && !wrongDust) {
-      return done('SPLIT next', `registered once, in a Cardano block ${hours(sinceAge)} ago; Midnight has not applied it yet (it takes ${waitText(net)}, so not before ${when(since + WAIT * 3600)}). The cNIGHT is in ${utxos.length} UTXO(s)${plan ? `, not the plan's ${plan.utxoCount} equal ones` : ''}. Split now, without waiting: \`night-sponsor-kit split ${facts.stake}${plan ? ' --plan <plan.json>' : ''} --allow-before-active\`. Midnight reads Cardano in order, so it applies the registration before the split's UTXOs, and they count from the split's block: measured on preprod (key A, 2026-12-17), not yet on mainnet. ${splitCost(m.registrations.filter((r) => r.valid && r.dustAddress === m.status.dustAddress && m.status.registered), utxos.length, held, facts.now)} ${NO_REREGISTER}`);
+      return done('SPLIT next', `registered once, in a Cardano block ${hours(sinceAge)} ago; Midnight has not applied it yet (it takes ${waitText(net)}, so not before ${when(since + WAIT * 3600)}). The cNIGHT is in ${utxos.length} UTXO(s)${plan ? `, not the plan's ${plan.utxoCount} equal ones` : ''}. Split now, without waiting: \`night-sponsor-kit split ${facts.stake}${plan ? ' --plan <plan.json>' : ''} --allow-before-active\`. Midnight reads Cardano in order, so it applies the registration before the split's UTXOs, and they count from the split's block: measured on preprod (key A, 2026-12-17) and on mainnet (Dec 2026). ${splitCost(m.registrations.filter((r) => r.valid && r.dustAddress === m.status.dustAddress && m.status.registered), utxos.length, held, facts.now)} ${NO_REREGISTER}`);
     }
     const what = m.status.registered ? `Midnight still follows an older registration, ${m.status.utxoTxHash}#${m.status.utxoOutputIndex}` : 'Midnight has not picked it up yet';
     if (sinceAge < WAIT) return done('WAIT FINDING', `${sinceWhat} and ${what}. It takes ${waitText(net)}, so not before ${when(since + WAIT * 3600)}. ${NO_REREGISTER}`);

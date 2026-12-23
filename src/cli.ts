@@ -74,28 +74,29 @@ program
 
 program
   .command('split')
-  .description("Build an UNSIGNED transaction that splits the stake key's cNIGHT into the plan's equal UTXOs. Never asks for keys, never signs, never submits.")
+  .description("Build an UNSIGNED transaction that splits the stake key's cNIGHT into equal UTXOs: the plan's, or --into n. Never asks for keys, never signs, never submits.")
   .argument('<address>', 'the registered stake address (stake1…) or a base address carrying it (addr1q…)')
-  .requiredOption('--plan <file>', 'the plan.json from `plan`: how many UTXOs to make')
+  .option('--plan <file>', 'the plan.json from `plan`: how many UTXOs to make')
+  .option('--into <n>', 'instead of --plan: split all the cNIGHT the stake key holds into n equal UTXOs')
   .option('--network <network>', 'mainnet, preprod or preview (testnet addresses need it; default: $NETWORK)')
   .option('--to <address>', 'where the UTXOs go: a base address whose payment key signs one of the inputs and whose stake key is the registered one (default: the address of the largest cNIGHT input)')
   .option('--ttl-hours <hours>', 'hours the transaction stays valid, for custodians who sign later', '24')
   .option('--out <prefix>', 'output file prefix: <prefix>.cbor.hex, .tx.json, .summary.txt, .summary.json', 'split')
   .option('--force', 'replace the output files if they exist')
-  .option('--allow-before-active', "split once the registration is in a Cardano block, without asking Midnight whether it has applied it (measured on preprod; not yet on mainnet)")
+  .option('--allow-before-active', "split once the registration is in a Cardano block, without asking Midnight whether it has applied it (measured on preprod and mainnet)")
   .addHelpText('after', '\nEnvironment: INDEXER_URL, INDEXER_AUTH_HEADER ("dmtr-api-key: …" for Demeter on mainnet and preprod; never in a URL), KOIOS_URL, KOIOS_TOKEN.\nExit codes: 0 written; 2 refused (the reason is printed); 1 could not run.')
-  .action(async (address: string, opts: { plan?: string; network?: string; to?: string; ttlHours?: string; out?: string; force?: boolean; allowBeforeActive?: boolean }) => {
+  .action(async (address: string, opts: { plan?: string; into?: string; network?: string; to?: string; ttlHours?: string; out?: string; force?: boolean; allowBeforeActive?: boolean }) => {
     process.exitCode = await runSplit(address, opts, { ...realDeps(), readFile: readFileUtf8 });
   });
 
 program
   .command('assemble')
-  .description('Combine an unsigned split, registration or deregistration with witnesses (CIP-30 witness sets, cardano-cli or cardano-hw-cli witness files, or a signed transaction) into signed.cbor.hex and signed.tx.json. No keys, no submit. For a registration or deregistration it first reads Cardano once: the key\'s registrations must be as the summary recorded.')
+  .description('Combine an unsigned split, registration or deregistration with witnesses (CIP-30 witness sets, cardano-cli or cardano-hw-cli witness files, or a signed transaction) into signed.cbor.hex and signed.tx.json. No keys, no submit. It first reads Cardano once: for a split, the key must still have exactly one live registration and every input unspent; for a registration or deregistration, the key\'s registrations must be as the summary recorded.')
   .argument('<tx>', 'split.cbor.hex, register.cbor.hex, deregister.cbor.hex, or their .tx.json')
   .argument('<witness...>', 'one or more witness files')
   .option('--summary <file>', 'the split, register or deregister summary (default: <tx prefix>.summary.json)')
   .option('--out <prefix>', 'output file prefix', 'signed')
-  .option('--offline', 'registration or deregistration only: skip the online re-check of the key\'s registrations (prints a warning)')
+  .option('--offline', 'skip the online re-check of Cardano (prints a warning)')
   .option('--force', 'replace the output files if they exist')
   .addOption(new Option('--allow-simulated').hideHelp())
   .addHelpText('after', '\nEnvironment (registration, unless --offline): KOIOS_URL, KOIOS_TOKEN.\nExit codes: 0 written; 2 refused (the reason is printed); 1 could not run.')

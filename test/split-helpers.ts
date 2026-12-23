@@ -22,8 +22,8 @@ export function splitFixture(name: string): SplitFacts {
 export const totalStar = (f: SplitFacts): bigint => f.utxos.reduce((s, u) => s + starOf(net, u), 0n);
 
 /** A plan for n UTXOs of (at most) what the key holds. */
-export function planFor(f: SplitFacts, n: number, nightStar = totalStar(f)): SplitOptions['plan'] {
-  return { network: f.net, utxoCount: n, nightStar, sizesStar: utxoSizes(nightStar, n) };
+export function planFor(f: SplitFacts, n: number, nightStar = totalStar(f)): SplitOptions['layout'] {
+  return { utxoCount: n, nightStar, sizesStar: utxoSizes(nightStar, n) };
 }
 
 export function contextFor(f: SplitFacts, n: number): InvariantContext {

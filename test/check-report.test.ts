@@ -139,7 +139,7 @@ describe('wording', () => {
       const v = verdictLine(r.lines);
       expect(v).toMatch(/registered once, in a Cardano block 1\.0 h ago; Midnight has not applied it yet/);
       expect(v).toMatch(/Split now, without waiting: `night-sponsor-kit split stake_test1\S+ --plan <plan\.json> --allow-before-active`/);
-      expect(v).toMatch(/measured on preprod \(key A, 2026-12-17\), not yet on mainnet/);
+      expect(v).toMatch(/measured on preprod \(key A, 2026-12-17\) and on mainnet \(Dec 2026\)\./);
       expect(v).toMatch(/Midnight has generated no DUST on the current cNIGHT, so the split gives nothing up: now is the best time to split/);
       expect(v).toMatch(/Do not register again\.$/);
     });
@@ -352,14 +352,15 @@ describe('wait wording follows the network', () => {
   };
   const on = (name: string, net: 'mainnet' | 'preprod' | 'preview') => report({ ...relabel(structuredClone(get(name).facts), NETWORKS[net].dustHrp), net }).lines;
   for (const name of ['wait-fresh', 'wait-split-recent', 'e2e-preview-wait-after-removal', 'e2e-preview-split-not-seen']) {
-    it(`${name}: each testnet prints its own measurement; mainnet prints 12 h and no measurement`, () => {
+    it(`${name}: each network prints its own measurement, and only its own`, () => {
       expect(verdictLine(on(name, 'preview'))).toMatch(/at least 2\.5 h \(3\.4–3\.8 h measured on Preview, Dec 2026\)/);
       const preprod = on(name, 'preprod');
       expect(verdictLine(preprod)).toMatch(/at least 12 h \(13\.1–13\.5 h measured on preprod, Dec 2026\)/);
       expect(preprod.join('\n')).not.toMatch(/Preview|2\.5 h/);
       const mainnet = on(name, 'mainnet');
-      expect(verdictLine(mainnet)).toMatch(/at least 12 h/);
-      expect(mainnet.join('\n')).not.toMatch(/Preview|preprod|2\.5 h|measured/);
+      expect(verdictLine(mainnet)).toMatch(/at least 12 h \(about 12¼–12¾ h measured on mainnet, Dec 2026\)/);
+      expect(mainnet.join('\n')).not.toMatch(/Preview|preprod|2\.5 h|13\.1/);
+      expect(preprod.join('\n')).not.toMatch(/12¼/);
     });
   }
 });

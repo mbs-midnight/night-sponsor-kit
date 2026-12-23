@@ -68,8 +68,9 @@ F3 and F4 together fix the sequence:
    created while the key has exactly one registration, so each counts (F3). There is
    no need to wait for Midnight to apply the registration. Midnight reads Cardano in
    order, so it applies the registration before the split's UTXOs, and they count from
-   the split's block. This was measured on preprod (key A, 2026-12-17) and is not yet
-   measured on mainnet. `split --allow-before-active` does it; `check` says SPLIT next.
+   the split's block. This was measured on preprod (key A, 2026-12-17) and on mainnet
+   (Dec 2026, docs/e2e-mainnet.md). `split --allow-before-active` does it; `check`
+   says SPLIT next.
 3. **Wait** once, until Midnight has observed both.
 4. **Ramp**: each UTXO's DUST grows linearly from zero (F7, F9).
 
@@ -174,8 +175,8 @@ and not before the split is active); full cap 7 days.
 ### Timeline
 
 Earliest dates from `--start`, UTC, with the network's wait (12 h; 2.5 h on
-Preview). The heading gives the wait as a minimum, with what the kit measured
-where it has one (13.1–13.5 h on preprod, 3.4–3.8 h on Preview, Dec 2026).
+Preview). The heading gives the wait as a minimum, with what the kit measured on
+that network (about 12¼–12¾ h on mainnet, 13.1–13.5 h on preprod, 3.4–3.8 h on Preview, Dec 2026).
 Each step says what ends it, which is what `check` looks for.
 
 | Step | Adds | Ends when |
@@ -191,7 +192,7 @@ Each step says what ends it, which is what `check` looks for.
 
 - **Split as soon as the registration is in a Cardano block**, with
   `split --allow-before-active`. There is no need to wait for Midnight (measured on
-  preprod; not yet on mainnet). That is the best time: nothing has been generated yet, so
+  preprod and mainnet). That is the best time: nothing has been generated yet, so
   the split gives nothing up. Registration re-creates the cNIGHT (`register`: one UTXO per
   address; the DApp: one UTXO). If you split later, it re-creates the cNIGHT again for
   the same DUST address, so F9 applies:
@@ -347,12 +348,13 @@ limits and decisions: `docs/drafts/deregister-keep-design.md`.
 ## 5. Command: `split`
 
 ```
-night-sponsor-kit split <stake1… | addr1q…> --plan plan.json [--to <addr1q…>]
+night-sponsor-kit split <stake1… | addr1q…> (--plan plan.json | --into N) [--to <addr1q…>]
                         [--ttl-hours 24] [--out split] [--allow-before-active]
 ```
 
 Builds an **unsigned** Conway-era transaction that spends the stake key's
-cNIGHT and returns it as N equal outputs, each with its min-ADA, to one base
+cNIGHT and returns it as N equal outputs (N from the plan, or `--into N`: all the
+cNIGHT held, with no plan file; the summary says which), each with its min-ADA, to one base
 address the same keys control.
 
 ### Preconditions (refused otherwise, with the reason)
@@ -363,11 +365,11 @@ address the same keys control.
   the key (the two points above). The flag is shown in `--help`, and `split` prints a
   note with the result. Measured on preprod (key A, 2026-12-17): a split in a later
   block than the registration, made before Midnight applied it, had all 10 UTXOs
-  counted from the split's block (docs/drafts/register-design.md §6). Not yet
-  measured on mainnet. `check` and `plan` recommend it; without the flag, `split`
+  counted from the split's block (docs/drafts/register-design.md §6). Measured on
+  mainnet (Dec 2026): the same, with 2 UTXOs (docs/e2e-mainnet.md). `check` and `plan` recommend it; without the flag, `split`
   refuses and says to add it.
-- The stake key's cNIGHT ≥ the plan's NIGHT (any surplus is spread
-  proportionally and the summary says so).
+- With `--plan`, the stake key's cNIGHT ≥ the plan's NIGHT (any surplus is spread
+  proportionally and the summary says so). `--plan` and `--into` exclude each other.
 - N ≤ the per-transaction limit, recomputed on the real inputs (else the v0.2
   message, as in `plan`).
 - Enough ADA at the stake key for the outputs, the fee and the change.
@@ -432,12 +434,13 @@ Only payment-key witnesses are needed; the stake key does not sign a split.
 The summary ends with the signing paths (below) and: "After it is on chain,
 run `check`. The new UTXOs count at least 12 hours (2.5 on Preview) after the
 split's block. Do not register again." Where the kit measured the wait, the
-summaries say so: "at least 12 h (13.1–13.5 h measured on preprod, Dec 2026)".
+summaries say so: "at least 12 h (about 12¼–12¾ h measured on mainnet, Dec 2026)", and
+13.1–13.5 h on preprod, 3.4–3.8 h on Preview.
 
 ## 6. Command: `assemble`
 
 ```
-night-sponsor-kit assemble <split.cbor.hex | split.tx.json> <witness>… [--out signed]
+night-sponsor-kit assemble <split.cbor.hex | split.tx.json> <witness>… [--out signed] [--offline]
 night-sponsor-kit assemble <register.cbor.hex | register.tx.json> <witness>… [--out signed] [--offline]
 ```
 
@@ -449,7 +452,7 @@ once before writing (§4a).
 Combines the unsigned transaction with one or more witness sets (CIP-30
 `signTx(tx, true)` output as hex, cardano-cli/cardano-hw-cli witness files, or
 a custodian's witness set) into the signed transaction: `signed.cbor.hex` and a
-`signed.tx.json` text envelope. No keys, no network, **no submit**. It checks
+`signed.tx.json` text envelope. No keys, **no submit**. It checks
 that the body is byte-identical to the one `split` wrote (by transaction id),
 that every witness verifies against that id, and that the payment keys the
 inputs need are all present; it reports any missing. It reads the signer list
@@ -457,6 +460,18 @@ and the inputs from `split.summary.json` (beside the transaction, or
 `--summary`), and re-runs the invariants offline against those inputs. A valid
 witness for a key the split does not need is dropped with a note (it would
 make the fee too low). The signed transaction keeps the body's bytes exactly.
+
+Then it reads Cardano once, unless `--offline` (which prints a warning to run
+`check` before submitting), and:
+
+- refuses if the stake key no longer has exactly one live registration (a split
+  made then would not count);
+- if that one registration is not the one `split` saw, goes ahead with a note only
+  if it names the same DUST address (the summary records it), and refuses otherwise;
+- refuses if any input is already spent (the transaction would fail), and says so
+  if the split itself is already on chain;
+- warns, without refusing, if the key now holds cNIGHT UTXOs the split doesn't
+  spend: they stay as they are, outside the split's N.
 
 ### Signing paths (documented in the README)
 
@@ -567,7 +582,8 @@ Public indexer, no credentials, 2.5 h waits.
 9. Once, with a second throwaway key: `split --allow-before-active` right
    after the registration lands on Cardano, and record whether every UTXO
    counts. **Done on preprod (key A, 2026-12-17): all 10 counted from the split's
-   block.** Not yet on mainnet.
+   block.** Done on mainnet (Dec 2026, 2 UTXOs, docs/e2e-mainnet.md): both counted
+   from the split's block.
 10. Record the answers as fixtures.
 
 Pass: no duplicate registration, every UTXO counted, sizes equal, generation
@@ -585,7 +601,7 @@ Preprod stays in the network table; Mainnet and Preprod need
 | — | `walletCount` | One stake key per plan: N = `utxoCount`; `walletCount` ignored, with the reason printed. Over the per-transaction limit: refuse, multi-transaction split in v0.2. |
 | — | READY | Follows `sizedBy`: daily burn → share of the worst stretch; anything peak-related → full cap. Both times shown. |
 | 1 | One DUST coin per cNIGHT UTXO? | Yes, measured in the Preview end-to-end on 2026-12-13 (docs/e2e-preview.md). |
-| 2 | Split before activation? | Yes, once the registration is in a Cardano block (revised 2026-12-22). Measured on preprod (key A), not yet on mainnet. `plan` has one wait; `check` says SPLIT next before activation, with `split --allow-before-active`. `split` still asks Midnight unless given the flag, which is shown in `--help`. |
+| 2 | Split before activation? | Yes, once the registration is in a Cardano block (revised 2026-12-22). Measured on preprod (key A) and on mainnet (Dec 2026). `plan` has one wait; `check` says SPLIT next before activation, with `split --allow-before-active`. `split` still asks Midnight unless given the flag, which is shown in `--help`. |
 | 3 | Per-UTXO view | Aggregate fallback for v0.1; use the subscription where it works, tried on Preview's public indexer. |
 | 4, 5 | | Answered above. |
 | 6 | Registration fee | Allowance, labeled as one. |

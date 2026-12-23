@@ -118,7 +118,7 @@ describe('plan, sized by daily burn', () => {
     const codes = p.warnings.map((w) => w.code);
     expect(codes).toEqual(expect.arrayContaining(['splitSoon', 'perUtxoCoinMeasured', 'readyMeaning', 'doNotRegisterTwice']));
     const splitSoon = p.warnings.find((w) => w.code === 'splitSoon')?.message;
-    expect(splitSoon).toMatch(/Split as soon as the registration is in a Cardano block, with `split --allow-before-active`; there is no need to wait for Midnight to apply it \(measured on preprod; not yet on mainnet\)/);
+    expect(splitSoon).toMatch(/Split as soon as the registration is in a Cardano block, with `split --allow-before-active`; there is no need to wait for Midnight to apply it \(measured on preprod and mainnet\)/);
     expect(splitSoon).toMatch(/nothing has been generated yet, so the split gives nothing up/);
     expect(splitSoon).toMatch(/the DUST already generated decays at the rate the new ones grow\. The total stays flat until that DUST is spent or has decayed, then grows again/);
     expect(splitSoon).toMatch(/costs nothing for an idle key at its cap; a key below its cap, or one spending steadily, loses the growth it would have had/);
@@ -191,6 +191,6 @@ describe('planReport', () => {
     const heading = async (key: NetworkKey) => planReport(await planFor('daily-burn', key)).find((l) => l.startsWith('TIMELINE'));
     expect(await heading('preprod')).toBe('TIMELINE (UTC, earliest; each wait for Midnight is a minimum: at least 12 h (13.1–13.5 h measured on preprod, Dec 2026), not an estimate)');
     expect(await heading('preview')).toBe('TIMELINE (UTC, earliest; each wait for Midnight is a minimum: at least 2.5 h (3.4–3.8 h measured on Preview, Dec 2026), not an estimate)');
-    expect(await heading('mainnet')).toBe('TIMELINE (UTC, earliest; each wait for Midnight is a minimum: at least 12 h, not an estimate)');
+    expect(await heading('mainnet')).toBe('TIMELINE (UTC, earliest; each wait for Midnight is a minimum: at least 12 h (about 12¼–12¾ h measured on mainnet, Dec 2026), not an estimate)');
   });
 });

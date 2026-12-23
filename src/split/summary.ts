@@ -25,8 +25,13 @@ export interface SplitSummary {
   stake: string;
   credential: string;
   registration: string;
+  /** The registration's DUST key (datum payload, hex), for assemble's re-check; null if the datum gave none. */
+  registrationDust?: string | null;
   allowBeforeActive: boolean;
+  /** The layout: the plan's count and NIGHT, or with --into the count asked for and the NIGHT held. */
   plan: { utxoCount: number; nightStar: string };
+  /** Set when built with --into N instead of --plan. */
+  into?: number;
   sizesStar: string[];
   surplusStar: string;
   inputs: { ref: string; address: string; paymentKey: string; lovelace: string; assets: AssetJson[] }[];
@@ -40,7 +45,7 @@ export interface SplitSummary {
   invariants: string[];
 }
 
-export function summaryOf(f: SplitFacts, b: BuiltSplit, s: CheckedSplit, o: { plan: { utxoCount: number; nightStar: bigint }; allowBeforeActive: boolean; now: Date }): SplitSummary {
+export function summaryOf(f: SplitFacts, b: BuiltSplit, s: CheckedSplit, o: { into?: number; allowBeforeActive: boolean; now: Date }): SplitSummary {
   const pay = (u: StakeUtxo): string => (baseKeyParts(u.address) as { payment: string }).payment;
   return {
     format: SPLIT_SUMMARY_FORMAT,
@@ -52,8 +57,10 @@ export function summaryOf(f: SplitFacts, b: BuiltSplit, s: CheckedSplit, o: { pl
     stake: f.stake,
     credential: f.credential,
     registration: refOf(f.live[0]),
+    registrationDust: f.live[0].dust ?? null,
     allowBeforeActive: o.allowBeforeActive,
-    plan: { utxoCount: o.plan.utxoCount, nightStar: o.plan.nightStar.toString() },
+    plan: { utxoCount: b.sizes.length, nightStar: (b.totalStar - b.surplusStar).toString() },
+    ...(o.into !== undefined ? { into: o.into } : {}),
     sizesStar: b.sizes.map(String),
     surplusStar: b.surplusStar.toString(),
     inputs: s.inputs.map((u) => ({ ref: refOf(u), address: u.address, paymentKey: pay(u), lovelace: u.lovelace.toString(), assets: assetsJson(u.assets) })),
@@ -123,7 +130,7 @@ export function summaryText(s: SplitSummary, files: { prefix: string; cbor: stri
   lines.push(`Unsigned: ${files.cbor} (raw CBOR, empty witness set) and ${files.envelope} (Unwitnessed Tx ConwayEra)`);
   lines.push('');
   lines.push(`Stake key ${s.credential} (${s.stake}), registered once in ${s.registration}.`);
-  if (s.allowBeforeActive) lines.push('WARNING: built with --allow-before-active. Midnight was not asked whether it has applied the registration, only Cardano: the registration is in a block, and it is the key\'s only one. Splitting before Midnight applies it is measured on preprod (key A, 2026-12-17: a split in a later Cardano block than the registration, made before Midnight applied it, had all 10 UTXOs counted from the split\'s block); not yet measured on mainnet.');
+  if (s.allowBeforeActive) lines.push('WARNING: built with --allow-before-active. Midnight was not asked whether it has applied the registration, only Cardano: the registration is in a block, and it is the key\'s only one. Splitting before Midnight applies it is measured on preprod (key A, 2026-12-17: a split in a later Cardano block than the registration, made before Midnight applied it, had all 10 UTXOs counted from the split\'s block) and on mainnet (Dec 2026: the same, with 2 UTXOs).');
   lines.push('');
   lines.push(`Inputs (${s.inputs.length}):`);
   for (const i of s.inputs) lines.push(`  ${i.ref}  ${ada(i.lovelace)}${i.assets.length ? ` + ${tokens(i.assets)}` : ''}  at ${i.address}`);
@@ -133,6 +140,7 @@ export function summaryText(s: SplitSummary, files: { prefix: string; cbor: stri
   lines.push('');
   const total = s.sizesStar.reduce((a, b) => a + BigInt(b), 0n);
   lines.push(`cNIGHT: ${night(total.toString())} in ${s.sizesStar.length} UTXOs of ${night(s.sizesStar[s.sizesStar.length - 1])}${s.sizesStar[0] !== s.sizesStar[s.sizesStar.length - 1] ? ` to ${night(s.sizesStar[0])}` : ''}.`);
+  if (s.into !== undefined) lines.push(`  Built with --into ${s.into}, not a plan: all the cNIGHT the stake key holds, in ${s.into} equal UTXOs.`);
   if (s.surplusStar !== '0') lines.push(`  The stake key holds ${night(s.surplusStar)} more than the plan's ${night(s.plan.nightStar)}; the surplus is spread over the ${s.plan.utxoCount} UTXOs.`);
   lines.push(`Fee: ${ada(s.fee)} (the minimum for ${s.signedBytes} bytes once signed).`);
   lines.push(`Valid until: ${s.ttl.time} (slot ${s.ttl.slot}). Sign and submit before then, or run split again.`);

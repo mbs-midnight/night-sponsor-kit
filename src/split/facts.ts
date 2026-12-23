@@ -7,7 +7,6 @@ import { liveRegistrations, type Registration } from '../cardano/registrations.j
 import { buildSplit, SplitRefused, starOf, type BuiltSplit } from '../cardano/split-tx.js';
 import { dustState, type DustStatus, type IndexerClient } from '../midnight/indexer.js';
 import { NETWORKS, waitText, type NetworkKey } from '../networks.js';
-import type { PlanSummary } from '../check/facts.js';
 
 export interface SplitFacts {
   net: NetworkKey;
@@ -74,8 +73,17 @@ export async function gatherSplitFacts(i: GatherSplitInput): Promise<SplitFacts>
   return { net: i.net, now: i.now, stake, credential: i.credential, live, utxos, params, ...(midnight ? { midnight } : {}) };
 }
 
+/** What to make: a plan's layout, or (split --into N) N equal UTXOs of whatever the key holds. */
+export interface SplitLayout {
+  utxoCount: number;
+  /** The plan's NIGHT, in STAR; absent with --into. */
+  nightStar?: bigint;
+  /** The plan's sizes; absent with --into. */
+  sizesStar?: readonly bigint[];
+}
+
 export interface SplitOptions {
-  plan: Pick<PlanSummary, 'network' | 'utxoCount' | 'nightStar' | 'sizesStar'>;
+  layout: SplitLayout;
   to?: string;
   ttlHours: number;
   allowBeforeActive: boolean;
@@ -101,22 +109,22 @@ export function decideSplit(f: SplitFacts, o: SplitOptions): SplitDecision {
     const s = f.midnight?.status;
     const following = s?.utxoTxHash === reg.tx && s?.utxoOutputIndex === reg.ix;
     if (!s || !s.registered || (s.utxoTxHash && !following)) {
-      return refused(`Midnight has not picked up the registration ${refOf(reg)} yet (made ${hoursAgo(f.now, reg.time)} ago; it takes ${waitText(net)}). You don't need to wait: add --allow-before-active to split now. The registration is in a Cardano block, and Midnight applies it before the split's UTXOs, which count from the split's block. This is measured on preprod (key A, 2026-12-17: a split in a later Cardano block than the registration, made before Midnight applied it, had all 10 UTXOs counted from the split's block); not yet measured on mainnet. ${NO_REREGISTER}`);
+      return refused(`Midnight has not picked up the registration ${refOf(reg)} yet (made ${hoursAgo(f.now, reg.time)} ago; it takes ${waitText(net)}). You don't need to wait: add --allow-before-active to split now. The registration is in a Cardano block, and Midnight applies it before the split's UTXOs, which count from the split's block. This is measured on preprod (key A, 2026-12-17: a split in a later Cardano block than the registration, made before Midnight applied it, had all 10 UTXOs counted from the split's block) and on mainnet (Dec 2026: the same, with 2 UTXOs). ${NO_REREGISTER}`);
     }
   }
 
   // Already laid out as planned, after the registration: nothing to do.
   const cnight = f.utxos.filter((u) => starOf(net, u) > 0n);
-  if (cnight.length === o.plan.utxoCount && cnight.every((u) => u.time >= reg.time)) {
+  if (cnight.length === o.layout.utxoCount && cnight.every((u) => u.time >= reg.time)) {
     const sizes = cnight.map((u) => starOf(net, u));
     const max = sizes.reduce((a, b) => (b > a ? b : a));
     const min = sizes.reduce((a, b) => (b < a ? b : a));
-    if (max - min <= 1n) return refused(`the cNIGHT is already in ${cnight.length} equal UTXOs made after the registration, as the plan asks. Nothing to split; run \`night-sponsor-kit check\`.`);
+    if (max - min <= 1n) return refused(`the cNIGHT is already in ${cnight.length} equal UTXOs made after the registration, as asked. Nothing to split; run \`night-sponsor-kit check\`.`);
   }
 
   let built: BuiltSplit;
   try {
-    built = buildSplit({ net, params: f.params, credential: f.credential, utxos: f.utxos, n: o.plan.utxoCount, planStar: o.plan.nightStar, to: o.to, ttlHours: o.ttlHours });
+    built = buildSplit({ net, params: f.params, credential: f.credential, utxos: f.utxos, n: o.layout.utxoCount, planStar: o.layout.nightStar, to: o.to, ttlHours: o.ttlHours });
   } catch (e) {
     if (e instanceof SplitRefused) return refused(e.message);
     throw e;
@@ -126,8 +134,8 @@ export function decideSplit(f: SplitFacts, o: SplitOptions): SplitDecision {
     params: f.params,
     credential: f.credential,
     utxos: new Map(f.utxos.map((u) => [refOf(u), u])),
-    n: o.plan.utxoCount,
-    planSizes: o.plan.sizesStar,
+    n: o.layout.utxoCount,
+    planSizes: o.layout.sizesStar,
     tipSlot: f.params.tipSlot,
   });
   if (result.failures.length || !result.split) return { kind: 'invariant-failed', built, result };
