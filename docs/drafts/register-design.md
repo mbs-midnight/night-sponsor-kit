@@ -406,15 +406,13 @@ address B (a 32-byte key: length byte `0x6f`, 31 key bytes), `api.signTx(cbor, t
 browser console, `assemble` on the returned witness set with its online re-check, then one Koios
 `/submittx`.
 - **1AM returned both witnesses, payment and stake, for a stake-key required signer:** the
-  witness set `{0: [2 vkey witnesses]}` hashes to the payment key `87376fc7…` and the stake key
-  `a09876fc…`. One `signTx` call with `partialSign = true` is enough; no second call or
+  witness set `{0: [2 vkey witnesses]}` hashes to the payment key and the stake key. One `signTx` call with `partialSign = true` is enough; no second call or
   stake-only signing step was needed.
-- Transaction `bcd643df93ac7853cb377ed72698bfcd9fce08da4c0e8bb478e12203717f19b4`, in block
-  5,540,271 (epoch 332, slot 141836310, 2026-12-17 14:58:30Z); 3,918 bytes, fee 0.334817 ADA.
+- In a block on 2026-12-17; fee about 0.33 ADA.
 - The id was the same at the build, in cardano-cli's reading of the signed file, and in the Koios
   response. The datum holds address B's 32-byte payload; the cNIGHT UTXO was not spent.
 - `check` then shows exactly one live registration to DUST address B. Midnight activation (no
-  earlier than 2026-12-18 02:58:30Z): see the results below. It's the first real check that
+  earlier than 12 h after its block): see the results below. It's the first real check that
   Midnight generates DUST for a short key registered through the kit.
 
 **Results, preprod, night of 2026-12-17 to 18** (`e2e/watch-activation.sh`, `check` every 15 min
@@ -425,7 +423,7 @@ was in the 15 minutes before):
 |---|---|---|---|
 | A, registration active | from 01:33:52Z | 03:01:55Z (after 02:46:38Z) | 1.2–1.5 h |
 | A, split's 10 UTXOs counted | from 03:29:58Z | 04:48:48Z (after 04:33:35Z), RAMPING | 1.1–1.3 h |
-| B, registration active | from 02:58:30Z | 04:18:19Z (after 04:03:03Z), rate 0, SPLIT next | 1.1–1.3 h |
+| B, registration active | from its block + 12 h | 1.1–1.3 h after that, rate 0, SPLIT next | 1.1–1.3 h |
 | C, registration active and counted | from 03:59:20Z | 05:19:07Z (after 05:04:01Z) | 1.1–1.3 h |
 
 - **Every prediction about *what* happens held:**
