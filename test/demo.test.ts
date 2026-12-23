@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { cardFromCheck, leaks, type Card } from '../demo/scripts/card.js';
 import { leftStage, merge, type Live, type WalletConfig } from '../demo/scripts/refresh.js';
 import { signFixture, tenFixture } from '../demo/scripts/fixtures.js';
-import { badge, cardView, clockAt, freshness, liveLabel, stepAt, tenFrames, wrongKeyframes, wrongTotals } from '../demo/site/assets/logic.js';
+import { badge, cardView, clockAt, freshness, LIVE_URL, liveLabel, stepAt, tenFrames, wrongKeyframes, wrongTotals } from '../demo/site/assets/logic.js';
 
 const SITE = join(import.meta.dirname, '..', 'demo', 'site');
 const json = (p: string) => JSON.parse(readFileSync(join(SITE, p), 'utf8'));
@@ -128,18 +128,34 @@ describe('demo screens: plain words', () => {
     expect(v.tag).toBe('');
     expect(cardView('ready', live(cardFromCheck(check('READY', 1, 10), 'ready')), NOW).title).toBe('Ready, ten parts');
   });
-  it('the Setup stages label: live, the one recording named, minutes since the kit asked, and failed checks', () => {
-    expect(liveLabel({ generatedAt: NOW - 7 * 60, refreshFailed: false }, NOW)).toBe('These are real wallets on a test network; the card marked Recording is not live. The kit last asked the network about them 7 min ago.');
-    expect(liveLabel({ generatedAt: NOW - 20, refreshFailed: false }, NOW)).toMatch(/about them less than a minute ago\.$/);
-    expect(liveLabel({ generatedAt: NOW - 125 * 60, refreshFailed: true }, NOW)).toMatch(/about them 2 h 5 min ago\. Its latest check of some of them failed; those cards say so\.$/);
+  it('the Setup stages label: live from the data branch, or a dated snapshot when that cannot be read', () => {
+    expect(liveLabel({ generatedAt: NOW - 7 * 60, refreshFailed: false }, NOW)).toEqual(['Live', 'These are real wallets on a test network; the card marked Recording is not live. The kit last asked the network about them 7 min ago.']);
+    expect(liveLabel({ generatedAt: NOW - 20, refreshFailed: false }, NOW)[1]).toMatch(/about them less than a minute ago\.$/);
+    expect(liveLabel({ generatedAt: NOW - 125 * 60, refreshFailed: true }, NOW)[1]).toMatch(/about them 2 h 5 min ago\. The latest check of some of them failed; those cards say so\.$/);
+    const snap = liveLabel({ generatedAt: Date.UTC(2026, 11, 23, 18, 4) / 1000, refreshFailed: false }, NOW, 'snapshot');
+    expect(snap).toEqual(['Snapshot, taken 23 December 2026, 18:04 UTC', 'These are real wallets on a test network, as they were then. The card marked Recording is from earlier still.']);
+    expect(liveLabel(null, NOW)[0]).toBe('Unavailable');
+    expect(LIVE_URL).toBe('https://raw.githubusercontent.com/mbs-midnight/night-sponsor-kit/demo-data/live.json');
     const failed = cardView('working-one', { card: cardFromCheck(check('GENERATING', 1, 1, 1_000_000_000n), 'working-one'), error: 'x' }, NOW + 7200);
     expect(failed.note).toMatch(/^The latest check of this wallet failed\. Shown: the last good one, from about 2 h ago\.$/);
+  });
+  it('the site ships a snapshot of the live data, used when the data branch cannot be read', () => {
+    const snap = json('data/live.json');
+    expect(snap.format).toBe(1);
+    expect(Object.keys(snap.wallets).sort()).toEqual(['not-started', 'one-part', 'ready', 'registered-twice']);
+    const js = readFileSync(join(SITE, 'assets/stages.js'), 'utf8');
+    expect(js).toContain("const live = branch?.format === 1 ? branch : await load('data/live.json');");
+  });
+  it('no page is for search engines: noindex on every page, robots.txt and a header', () => {
+    for (const f of readdirSync(SITE).filter((n) => n.endsWith('.html'))) expect([f, readFileSync(join(SITE, f), 'utf8')]).toEqual([f, expect.stringContaining('<meta name="robots" content="noindex, nofollow">')]);
+    expect(readFileSync(join(SITE, 'robots.txt'), 'utf8')).toMatch(/User-agent: \*\nDisallow: \/\n/);
+    expect(json('vercel.json').headers[0].headers).toEqual([{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }]);
   });
   it('each screen carries its one label, in its words', () => {
     const src = (f: string) => readFileSync(join(SITE, f), 'utf8');
     expect(src('assets/ten.js')).toContain("label('Recording', 'A real test on 13 December 2026, played back faster. The sponsor sent these ten itself; no users were involved.')");
     expect(src('assets/sign.js')).toContain("label('Real examples', 'The kit built these transactions. They can\\u2019t be signed here.')");
-    expect(src('assets/stages.js')).toContain("label('Live', liveLabel(live, now))");
+    expect(src('assets/stages.js')).toContain("label(...liveLabel(live, now, branch?.format === 1 ? 'branch' : 'snapshot'));");
     expect(src('assets/wrong.js')).toMatch(/label\('Recording', `This happened to a real test wallet, .* Times are recorded; DUST amounts are calculated from them\. What it shows after \$\{through\} is calculated\.`\)/);
     expect(src('index.html')).toContain('Everything in this demo comes from real wallets on test networks, apart from figures marked as calculated. Nothing is simulated.');
     for (const f of ['ten.html', 'wrong.html', 'stages.html']) expect(src(f)).not.toMatch(/class="(banner|chip)"|refreshed every/);
@@ -208,15 +224,16 @@ describe('demo replays', () => {
 describe('demo: nothing committed under demo/ leaks', () => {
   const walk = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]));
   it('every data file and page is free of addresses, keys, ids and the header name', () => {
-    const files = walk(SITE).filter((f) => !f.endsWith('live.json') && !f.endsWith('.woff2'));
+    // Everything the deployment serves, the shipped live.json snapshot included; the fonts are binary.
+    const files = walk(SITE).filter((f) => !f.endsWith('.woff2'));
     expect(files.length).toBeGreaterThan(10);
     for (const f of files) expect([f, leaks(readFileSync(f, 'utf8'))]).toEqual([f, []]);
   });
-  it('the site requests nothing from elsewhere: fonts are served with it, and the only outside link is the estimator', () => {
+  it('the site requests nothing from elsewhere but its own data branch: fonts are served with it, and the only outside link is the estimator', () => {
     const code = walk(SITE).filter((f) => /\.(html|css|js)$/.test(f));
     for (const f of code) {
       const urls = readFileSync(f, 'utf8').match(/https?:\/\/[^\s'")<>]+/g) ?? [];
-      expect([f, urls.filter((u) => !u.startsWith('https://night-fee-estimator.vercel.app') && u !== 'http://www.w3.org/2000/svg')]).toEqual([f, []]);
+      expect([f, urls.filter((u) => !u.startsWith('https://night-fee-estimator.vercel.app') && u !== 'http://www.w3.org/2000/svg' && u !== 'https://raw.githubusercontent.com/mbs-midnight/night-sponsor-kit/demo-data/live.json')]).toEqual([f, []]);
     }
   });
   it('the first screen says the 470 NIGHT is for mainnet', () => {

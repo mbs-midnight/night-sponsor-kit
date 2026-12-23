@@ -3,7 +3,7 @@
 //
 //   tsx demo/scripts/refresh.ts [--previous <live.json>] [--out <live.json>] [--env-file <file>] [--left <file>]
 //
-// --previous: the live.json now on the site. A wallet whose check fails keeps its previous card,
+// --previous: the live.json now on the demo-data branch. A wallet whose check fails keeps its previous card,
 // and each wallet keeps its last card from its own stage. --env-file is passed to each check run
 // (INDEXER_AUTH_HEADER for Demeter); its values are also scanned for in the output. --left: write the
 // ids of wallets that have just left their stage, one a line (the workflow opens an issue for them).

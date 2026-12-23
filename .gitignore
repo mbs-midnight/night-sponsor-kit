@@ -20,7 +20,6 @@ coverage/
 # Throwaway preprod keys (register end-to-end); never committed
 /e2e/keys/
 
-# Demo: the live data the scheduled job writes, and its scratch output
-/demo/site/data/live.json
+# Demo: the scheduled job's scratch output (the shipped snapshot, demo/site/data/live.json, is committed)
 /demo/out/
 /demo/wallets.local.json

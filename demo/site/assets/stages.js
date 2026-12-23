@@ -1,13 +1,15 @@
 import { header, label, load, el } from './common.js';
-import { cardView, liveLabel } from './logic.js';
+import { cardView, liveLabel, LIVE_URL } from './logic.js';
 
 header();
 // [stage, live.json wallet id or null for the recording, the name shown in engineer details]
 const MAIN = [['not-started', 'not-started', 'key E'], ['working-one', 'one-part', 'key C'], ['building-up', null, 'key A'], ['ready', 'ready', 'key A']];
 const WRONG = [['registered-twice', 'registered-twice', 'key F']];
-const [live, recording] = await Promise.all([load('data/live.json'), load('data/recorded/building-up.json')]);
+// Live data from the demo-data branch (no redeploy per refresh); if it can't be read, the snapshot shipped with the site.
+const [branch, recording] = await Promise.all([load(LIVE_URL), load('data/recorded/building-up.json')]);
+const live = branch?.format === 1 ? branch : await load('data/live.json');
 const now = Math.floor(Date.now() / 1000);
-label('Live', liveLabel(live, now));
+label(...liveLabel(live, now, branch?.format === 1 ? 'branch' : 'snapshot'));
 
 function card([stage, id, name]) {
   const v = cardView(stage, id ? live?.wallets?.[id] : recording, now, name);

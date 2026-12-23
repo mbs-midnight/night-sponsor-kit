@@ -3,8 +3,24 @@
 A static site that shows what provisioning a DUST sponsor looks like, for commercial people and
 prospects. Spec: [docs/drafts/demo-spec.md](../docs/drafts/demo-spec.md). Not part of the npm package.
 
-**Not published.** GitHub Pages is not enabled. The workflow below is off until its repository
-variables are set.
+**Not published yet.** It will be hosted on Vercel (settings below). Every page carries
+`noindex`, there is a `robots.txt` that disallows everything, and `vercel.json` sends
+`X-Robots-Tag: noindex` until the owner says otherwise.
+
+## Hosting on Vercel
+
+A static site: no install, no build, and none of the kit is deployed. Import the repository and set:
+
+| Setting | Value |
+|---|---|
+| Root Directory | `demo/site` |
+| Framework Preset | Other |
+| Install Command | override, empty |
+| Build Command | override, empty |
+| Output Directory | override, `.` |
+| Production Branch | `main` (until #17 merges, a preview of `demo-phase1`) |
+
+The `demo-data` branch carries its own `vercel.json` that turns its deployments off.
 
 ## Screens
 
@@ -21,7 +37,11 @@ Plain language on every screen; check's verdicts, wallet names and commands appe
 
 ## Data
 
-- **Live** (`site/data/live.json`, not committed): `scripts/refresh.ts` runs the kit's own
+- **Live**: the scheduled job force-pushes `live.json` to the orphan `demo-data` branch, and the
+  Setup stages page reads it from `raw.githubusercontent.com`, so a refresh needs no redeploy. If
+  that branch can't be read, the page uses the snapshot shipped with the site
+  (`site/data/live.json`, committed) and its label says "Snapshot, taken <date and time>"
+  instead of "Live". `scripts/refresh.ts` runs the kit's own
   `check --json` on each wallet in `wallets.json` and keeps only counts, amounts and times
   (`scripts/card.ts`). A wallet whose check fails keeps its previous card; each keeps its last card
   from its own stage. The output is refused if it contains an address, a 28- or 32-byte hex value,
@@ -41,11 +61,14 @@ Plain language on every screen; check's verdicts, wallet names and commands appe
 
 Every 30 minutes, and by hand. Read-only: Koios and the Midnight indexer.
 
-| Repository setting | Turns on |
+| Repository setting | What it is |
 |---|---|
-| variable `DEMO_REFRESH=true`, secrets `DEMETER_PREPROD_KEY` and `DEMO_WALLET_STAKES` | the checks |
-| variable `DEMO_PUBLISH=true` and Pages source "GitHub Actions" | deploying `demo/site` |
-| variable `DEMO_SITE_URL` | keeping the previous cards when a check fails |
+| variable `DEMO_REFRESH` = `true` | turns the job on |
+| secret `DEMETER_PREPROD_KEY` | the Demeter preprod indexer key (the part after `dmtr-api-key: `) |
+| secret `DEMO_WALLET_STAKES` | `{"<wallet id>": "<stake address>"}` for the four ids in `wallets.json` |
+
+Each run reads the previous `live.json` from `demo-data` (a failed check keeps its previous card),
+checks the wallets, and force-pushes one commit with `live.json` to `demo-data`.
 
 GitHub may delay scheduled runs, and it turns them off after 60 days without activity in the
 repository: a monthly commit or a manual run keeps it going. When a wallet leaves its stage, the
@@ -55,7 +78,7 @@ job opens an issue.
 
 ```bash
 npm run demo                                                      # serves demo/site on localhost:8080 and opens it
-npx tsx demo/scripts/refresh.ts --env-file .env.preprod-demeter   # refreshes demo/site/data/live.json
+npx tsx demo/scripts/refresh.ts --env-file .env.preprod-demeter   # refreshes the shipped snapshot, demo/site/data/live.json
 npx vitest run test/demo.test.ts
 ```
 

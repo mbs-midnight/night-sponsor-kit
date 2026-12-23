@@ -113,12 +113,23 @@ function engLines(c, name, extra) {
   ].filter(Boolean).join('\n');
 }
 
-/** The Setup stages label: live data, how long ago the kit asked, and whether a check failed. */
-export function liveLabel(live, now) {
-  if (!live) return 'Live data could not be loaded. Only the recording below is shown.';
+/** Where the live data is: the demo-data branch the scheduled job writes, read without a redeploy. */
+export const LIVE_URL = 'https://raw.githubusercontent.com/mbs-midnight/night-sponsor-kit/demo-data/live.json';
+
+/**
+ * The Setup stages label, as [first word(s), sentence]. `from` is 'branch' when live.json came from the
+ * demo-data branch, 'snapshot' when the copy shipped with the site was used instead.
+ */
+export function liveLabel(live, now, from = 'branch') {
+  if (!live) return ['Unavailable', 'The wallet data could not be loaded. Only the recording below is shown.'];
+  const failed = live.refreshFailed ? ' The latest check of some of them failed; those cards say so.' : '';
+  if (from === 'snapshot') {
+    const d = new Date(live.generatedAt * 1000);
+    return [`Snapshot, taken ${day(live.generatedAt)} ${d.getUTCFullYear()}, ${hhmm(live.generatedAt)}`, `These are real wallets on a test network, as they were then. The card marked Recording is from earlier still.${failed}`];
+  }
   const m = Math.max(0, Math.floor((now - live.generatedAt) / 60));
   const ago = m < 1 ? 'less than a minute ago' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`;
-  return `These are real wallets on a test network; the card marked Recording is not live. The kit last asked the network about them ${ago}.${live.refreshFailed ? ' Its latest check of some of them failed; those cards say so.' : ''}`;
+  return ['Live', `These are real wallets on a test network; the card marked Recording is not live. The kit last asked the network about them ${ago}.${failed}`];
 }
 
 /** The page's freshness: minutes since the last refresh, and whether to show the stale banner. */
