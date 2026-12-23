@@ -1,12 +1,12 @@
 {
   "format": 1,
   "recorded": true,
-  "recordedAt": 1798045200,
+  "recordedAt": 1797570000,
   "source": "night-sponsor-kit check --json, read-only",
-  "note": "the Ready wallet (key A), about a day before it is full.",
+  "note": "the Ready wallet (key A) the day after its split. From its watch log: the indexer's total, 395.9893 DUST, over its ten equal parts (the per-part view was not available then).",
   "card": {
     "stage": "building-up",
-    "at": 1798045200,
+    "at": 1797570000,
     "verdict": "RAMPING",
     "registrations": 1,
     "counted": true,
@@ -14,67 +14,67 @@
     "parts": [
       {
         "night": "100000000",
-        "dust": "434513520000000000",
+        "dust": "38689560000000000",
         "cap": "500000000000000000",
         "ctime": 1797519600
       },
       {
         "night": "100000000",
-        "dust": "434513520000000000",
+        "dust": "38689560000000000",
         "cap": "500000000000000000",
         "ctime": 1797519600
       },
       {
         "night": "100000000",
-        "dust": "434513520000000000",
+        "dust": "38689560000000000",
         "cap": "500000000000000000",
         "ctime": 1797519600
       },
       {
         "night": "100000000",
-        "dust": "434513520000000000",
+        "dust": "38689560000000000",
         "cap": "500000000000000000",
         "ctime": 1797519600
       },
       {
         "night": "100000000",
-        "dust": "434513520000000000",
+        "dust": "38689560000000000",
         "cap": "500000000000000000",
         "ctime": 1797519600
       },
       {
         "night": "100000000",
-        "dust": "434513520000000000",
+        "dust": "38689560000000000",
         "cap": "500000000000000000",
         "ctime": 1797519600
       },
       {
         "night": "100000000",
-        "dust": "434513520000000000",
+        "dust": "38689560000000000",
         "cap": "500000000000000000",
         "ctime": 1797519600
       },
       {
         "night": "100000000",
-        "dust": "434513520000000000",
+        "dust": "38689560000000000",
         "cap": "500000000000000000",
         "ctime": 1797519600
       },
       {
         "night": "100000000",
-        "dust": "434513520000000000",
+        "dust": "38689560000000000",
         "cap": "500000000000000000",
         "ctime": 1797519600
       },
       {
         "night": "100000000",
-        "dust": "434513520000000000",
+        "dust": "38689560000000000",
         "cap": "500000000000000000",
         "ctime": 1797519600
       }
     ],
     "decaying": 0,
-    "fullAt": 1798124400,
+    "fullAt": 1798128000,
     "inStage": true
   }
 }

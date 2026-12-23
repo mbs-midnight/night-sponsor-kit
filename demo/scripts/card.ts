@@ -1,6 +1,7 @@
 // demo: the slim card the site reads, from the kit's own `check --json`.
 // Only counts, amounts and times: no addresses, transaction ids or keys. Every time is rounded to the
-// hour, and each part's DUST is computed from the rounded times, so no figure gives a time more exactly.
+// hour, and each part's DUST is what it generated in the whole hours that really passed (rounded down),
+// so a figure is never above the true one and gives no time more exactly than the hour.
 import { CAP_SPECK_PER_STAR, generatedNow, secondsTo } from '../../src/midnight/dust.js';
 
 export const STAGES = ['not-started', 'registered-twice', 'working-one', 'building-up', 'ready'] as const;
@@ -9,7 +10,7 @@ export type Stage = (typeof STAGES)[number];
 export interface Part {
   /** cNIGHT backing this part, in STAR (decimal string). */
   night: string;
-  /** DUST it holds at `at`, in SPECK (decimal string), by the ledger's formula, before fees. */
+  /** DUST it holds, in SPECK (decimal string), by the ledger's formula, before fees: whole hours only. */
   dust: string;
   /** Its cap, in SPECK. */
   cap: string;
@@ -82,8 +83,8 @@ export function cardFromCheck(json: CheckJson, stage: Stage): Card {
     .filter((o) => o.dtime === null || o.dtime === undefined)
     .map((o) => {
       const star = big(o.value);
-      const ctime = toHour(o.ctime);
-      return { night: star.toString(), dust: generatedNow(star, big(o.initialValue), ctime, at).toString(), cap: (star * CAP_SPECK_PER_STAR).toString(), ctime };
+      const hours = Math.max(0, Math.floor((f.now - o.ctime) / 3600)) * 3600;
+      return { night: star.toString(), dust: generatedNow(star, big(o.initialValue), 0, hours).toString(), cap: (star * CAP_SPECK_PER_STAR).toString(), ctime: toHour(o.ctime) };
     })
     .sort((a, b) => (BigInt(b.night) > BigInt(a.night) ? 1 : BigInt(b.night) < BigInt(a.night) ? -1 : a.ctime - b.ctime));
   const toFull = parts.map((p) => secondsTo(BigInt(p.cap), BigInt(p.dust), BigInt(p.night)));

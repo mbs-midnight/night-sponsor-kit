@@ -1,7 +1,8 @@
-import { header, load, el } from './common.js';
+import { header, label, load, el } from './common.js';
 import { day, fmt, night } from './logic.js';
 
 header();
+label('Real examples', 'The kit built these transactions. They can\u2019t be signed here.');
 const KINDS = [['register', 'Register'], ['split', 'Split into parts'], ['repair', 'Fix a double registration']];
 const data = Object.fromEntries(await Promise.all(KINDS.map(async ([k]) => [k, await load(`data/sign-${k}.json`)])));
 const ada = (lovelace) => `${fmt(Number(lovelace) / 1e6, 6)} ADA`;

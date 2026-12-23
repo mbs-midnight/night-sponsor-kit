@@ -54,7 +54,7 @@ function say(stage, card) {
   const n = card.parts.length;
   switch (stage) {
     case 'not-started': return `Holds ${fmt(night(card.nightStar))} NIGHT but is not registered, so it makes no DUST. It needs registering, once.`;
-    case 'registered-twice': return 'A wallet registered more than once makes no DUST at all. It needs the extra registration removed.';
+    case 'registered-twice': return 'Registered twice, on purpose, with a test script. A wallet registered more than once makes no DUST at all. It needs the extra registration removed.';
     case 'working-one': return 'Registered once and counted. It can pay for one transaction at a time. Split it if you need more at once.';
     case 'building-up': return `Split into ${n} equal parts. Each builds up DUST from zero and is full about 7 days after the split.`;
     case 'ready': return `${n} equal parts, each full. It can pay for ${n} transactions at once, and what it spends builds up again.`;
@@ -66,31 +66,30 @@ function say(stage, card) {
  * Everything one card shows. `state` is a live.json wallet entry ({card, lastInStage, pending, error}) or a
  * recording ({recorded: true, recordedAt, note, card}). `now` is Unix seconds.
  */
-export function cardView(stage, state, now, name, checkedAt) {
+export function cardView(stage, state, now, name) {
   const title = TITLES[stage];
+  // `tag` marks the one card that is not live; live cards carry no per-card time (the screen's label has it).
   if (!state || state.pending) {
-    return { title, badge: PENDING_BADGE[stage] ?? { label: 'Coming soon', tone: 'gray' }, source: 'Live wallet coming soon: not set up yet.', say: PENDING_SAY[stage] ?? '', bars: [], count: '', figure: '', note: '', eng: state?.pending ? `to do: ${state.pending}` : '' };
+    return { title, tag: '', badge: PENDING_BADGE[stage] ?? { label: 'Coming soon', tone: 'gray' }, say: PENDING_SAY[stage] ?? '', bars: [], count: '', figure: '', note: 'This wallet is not set up yet.', eng: state?.pending ? `to do: ${state.pending}` : '' };
   }
   if (state.recorded) {
     const c = state.card;
-    return { ...common(stage, c), title, source: `Recorded ${day(state.recordedAt)} ${new Date(state.recordedAt * 1000).getUTCFullYear()}${state.note ? `: ${state.note.replace(/ \(key [A-Z]\)/, '')}` : ''}`, say: say(stage, c), note: '', eng: engLines(c, name, state.source) };
+    const date = new Date(state.recordedAt * 1000);
+    return { ...common(stage, c), title, tag: `Recording, ${day(state.recordedAt)} ${date.getUTCFullYear()}`, say: say(stage, c), note: '', eng: engLines(c, name, [state.source, state.note].filter(Boolean).join('; ')) };
   }
   const live = state.card;
-  // Wallet times are rounded to the hour; how fresh the check is comes from the job's own run time.
-  const twice = stage === 'registered-twice' ? ' · registered twice on purpose, with a test script, for this demo' : '';
-  const when = state.error && live
-    ? `the latest check failed; shown: the last good one, about ${Math.max(1, Math.round((now - live.at) / 3600))} h old`
-    : `checked ${Math.max(0, Math.round((now - (checkedAt ?? live?.at ?? now)) / 60))} min ago`;
-  const source = `Live wallet · ${when}${twice}`;
-  if (live && live.inStage) return { ...common(stage, live), title, source, say: say(stage, live), note: '', eng: engLines(live, name) };
+  const failed = state.error && live ? `The latest check of this wallet failed. Shown: the last good one, from about ${Math.max(1, Math.round((now - live.at) / 3600))} h ago.` : '';
+  if (live && live.inStage) return { ...common(stage, live), title, tag: '', say: say(stage, live), note: failed, eng: engLines(live, name) };
   if (state.lastInStage) {
     const c = state.lastInStage;
-    return { ...common(stage, c), title, source, say: say(stage, c), note: `This wallet has left this stage. Shown: its last snapshot from it, ${day(c.at)}.`, eng: engLines(live ?? c, name) };
+    return { ...common(stage, c), title, tag: '', say: say(stage, c), note: `This wallet has left this stage. Shown: its last snapshot from it, ${day(c.at)}.`, eng: engLines(live ?? c, name) };
   }
-  if (!live) return { title, badge: { label: 'Not checked yet', tone: 'gray' }, source: 'Live wallet · not checked yet', say: '', bars: [], count: '', figure: '', note: '', eng: state.error ?? '' };
-  // Not at its stage yet (the ready wallet before it is full): show it as it is.
-  const notYet = stage === 'ready' && live.fullAt ? `Not full yet: every part is full on ${day(live.fullAt)}. Until then this card shows the wallet as it is.` : 'Not at this stage right now. This card shows the wallet as it is.';
-  return { ...common(stage, live), title, source, say: notYet, note: '', eng: engLines(live, name) };
+  if (!live) return { title, tag: '', badge: { label: 'Not checked yet', tone: 'gray' }, say: '', bars: [], count: '', figure: '', note: 'Not checked yet.', eng: state.error ?? '' };
+  // Not at its stage yet: the ready wallet before it is full is "Almost ready".
+  if (stage === 'ready' && live.fullAt) {
+    return { ...common(stage, live), title: 'Almost ready', tag: '', say: `Ten equal parts, nearly full. Every part is full on ${day(live.fullAt)}; then it can pay for ten transactions at once.`, note: failed, eng: engLines(live, name) };
+  }
+  return { ...common(stage, live), title, tag: '', say: 'Not at this stage right now. This card shows the wallet as it is.', note: failed, eng: engLines(live, name) };
 }
 
 function common(stage, c) {
@@ -112,6 +111,14 @@ function engLines(c, name, extra) {
     `read at: ${new Date(c.at * 1000).toISOString().slice(0, 13)}:00Z (to the hour)`,
     extra ?? null,
   ].filter(Boolean).join('\n');
+}
+
+/** The Setup stages label: live data, how long ago the kit asked, and whether a check failed. */
+export function liveLabel(live, now) {
+  if (!live) return 'Live data could not be loaded. Only the recording below is shown.';
+  const m = Math.max(0, Math.floor((now - live.generatedAt) / 60));
+  const ago = m < 1 ? 'less than a minute ago' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`;
+  return `These are real wallets on a test network; the card marked Recording is not live. The kit last asked the network about them ${ago}.${live.refreshFailed ? ' Its latest check of some of them failed; those cards say so.' : ''}`;
 }
 
 /** The page's freshness: minutes since the last refresh, and whether to show the stale banner. */

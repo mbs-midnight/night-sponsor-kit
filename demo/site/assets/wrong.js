@@ -1,4 +1,4 @@
-import { header, load, el } from './common.js';
+import { header, label, load, el } from './common.js';
 import { clockAt, day, fmt, stepAt, wrongKeyframes, wrongTotals, WRONG_STEP_STARTS } from './logic.js';
 
 header();
@@ -25,7 +25,8 @@ if (!fx) {
   const X = (t) => ((t - t0) / (t1 - t0)) * W;
   const Y = (v) => 250 - (v / yMax) * 225;
 
-  $('recorded').textContent = `Recorded ${day(Date.parse(fx.recordedFrom) / 1000).split(' ')[0]} to ${day(Date.parse(fx.recordedThrough) / 1000)}; the rest is calculated.`;
+  const through = day(Date.parse(fx.recordedThrough) / 1000);
+  label('Recording', `This happened to a real test wallet, ${day(Date.parse(fx.recordedFrom) / 1000).split(' ')[0]} to ${through}. Times are recorded; DUST amounts are calculated from them. What it shows after ${through} is calculated.`);
 
   // The chart: totals sampled from the formula, drawn at the box's real width so its text stays readable.
   const chart = $('chart');

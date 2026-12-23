@@ -1,7 +1,8 @@
-import { header, load, el } from './common.js';
+import { header, label, load, el } from './common.js';
 import { fmt, tenFrames } from './logic.js';
 
 header();
+label('Recording', 'A real test on 13 December 2026, played back faster.');
 const fx = await load('data/replay-ten.json');
 const lanes = document.getElementById('lanes');
 const caption = document.getElementById('caption');
@@ -48,6 +49,6 @@ if (!fx) {
     el('li', {}, `Each part is one cNIGHT UTXO backing its own DUST coin: about ${fmt(fx.dustEach, 1)} DUST each at the start, ${fmt(fx.ratePerHour, 2)} DUST an hour.`),
     el('li', {}, `${built.length} builds took ${Math.min(...ms)} to ${Math.max(...ms)} ms each; each held one coin until it was submitted.${refused ? ` Build ${refused.k} was refused after ${refused.ms} ms: ${refused.why}.` : ''}`),
     el('li', {}, `All ${built.length} were submitted together in ${fmt(fx.submitAllMs / 1000, 1)} s, and are in Preview block ${fx.blocks.join(', ')} at ${fx.blockTime.slice(11, 19)} UTC.`),
-    el('li', {}, 'Source: e2e/out/7b-concurrency-clean.json (the raw run); write-up: docs/e2e-preview.md.'),
+    el('li', {}, 'On Preview, with the sponsor\u2019s own transactions (not user transactions). Source: e2e/out/7b-concurrency-clean.json (the raw run); write-up: docs/e2e-preview.md.'),
   );
 }

@@ -61,3 +61,14 @@ export function el(tag, attrs = {}, ...children) {
   for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
   return e;
 }
+
+/**
+ * The one label at the top of a screen that says what is real: "Recording.", "Live." or "Real examples.",
+ * then one plain sentence. Same place and style on every screen: the first thing in <main>.
+ */
+export function label(kind, text) {
+  const main = document.querySelector('main');
+  const box = el('p', { class: 'reality', role: 'note' }, el('strong', {}, `${kind}.`), ' ', el('span', { id: 'reality-text' }, text));
+  main.prepend(box);
+  return box;
+}

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { cardFromCheck, leaks, type Card } from '../demo/scripts/card.js';
 import { leftStage, merge, type Live, type WalletConfig } from '../demo/scripts/refresh.js';
 import { signFixture, tenFixture } from '../demo/scripts/fixtures.js';
-import { badge, cardView, clockAt, freshness, stepAt, tenFrames, wrongKeyframes, wrongTotals } from '../demo/site/assets/logic.js';
+import { badge, cardView, clockAt, freshness, liveLabel, stepAt, tenFrames, wrongKeyframes, wrongTotals } from '../demo/site/assets/logic.js';
 
 const SITE = join(import.meta.dirname, '..', 'demo', 'site');
 const json = (p: string) => JSON.parse(readFileSync(join(SITE, p), 'utf8'));
@@ -32,7 +32,7 @@ describe('demo data job: cards from check --json', () => {
     expect(c.inStage).toBe(true);
     expect(c.nightStar).toBe('1000000000');
   });
-  it('rounds every time to the hour, and computes DUST from the rounded times', () => {
+  it('rounds every time to the hour; DUST is the whole hours that really passed, never more', () => {
     const odd = check('RAMPING', 1, 2);
     odd.facts.now = T + 4 * 86400 + 1799;
     odd.facts.midnight.perUtxo.outputs.forEach((o) => { o.ctime = T + 1801; });
@@ -40,7 +40,8 @@ describe('demo data job: cards from check --json', () => {
     expect(c.at % 3600).toBe(0);
     expect(c.parts.every((p) => p.ctime % 3600 === 0)).toBe(true);
     expect(c.fullAt! % 3600).toBe(0);
-    expect(c.parts[0].dust).toBe((100_000_000n * 8_267n * BigInt(c.at - c.parts[0].ctime)).toString());
+    // 4 days less 2 s really passed: 95 whole hours, not the 96 between the rounded times.
+    expect(c.parts[0].dust).toBe((100_000_000n * 8_267n * BigInt(95 * 3600)).toString());
   });
   it('knows each stage from the verdict and the counts', () => {
     expect(cardFromCheck(check('REGISTRATION FINDING', 0, 0), 'not-started').inStage).toBe(true);
@@ -106,23 +107,42 @@ describe('demo screens: plain words', () => {
       cardView('ready', live(cardFromCheck(check('READY', 1, 10), 'ready')), NOW, 'key A'),
     ];
     for (const v of views) {
-      const visible = [v.title, v.badge.label, v.source, v.say, v.figure, v.note, v.count].join(' ');
+      const visible = [v.title, v.badge.label, v.tag, v.say, v.figure, v.note, v.count].join(' ');
+      expect(visible).not.toMatch(/checked \d+ min|refreshed every/);
       expect(visible).not.toMatch(/FINDING|GENERATING|RAMPING|READY\b|\bkey [A-D]\b|\boutputs?\b|UTXO|deregister|--keep|--into|night-sponsor-kit|calculated/);
     }
     expect(views[0].badge.label).toBe('Not started');
     expect(views[2].say).toBe('Registered once and counted. It can pay for one transaction at a time. Split it if you need more at once.');
   });
-  it('the building-up recording is dated 23 December and its figures are plain', () => {
+  it('the building-up card is key A\'s first reading after its split, 18 December, tagged as a recording', () => {
     const v = cardView('building-up', json('data/recorded/building-up.json'), NOW, 'key A');
-    expect(v.source).toMatch(/^Recorded 23 December 2026: the Ready wallet, about a day before it is full\.$/);
-    expect(v.figure).toBe('Each 435 of 500 DUST, full on 24 December');
-    expect(v.eng).toMatch(/wallet: key A/);
+    expect(v.tag).toBe('Recording, 18 December 2026');
+    expect(v.figure).toBe('Each 39 of 500 DUST, full on 24 December');
+    expect(v.eng).toMatch(/wallet: key A[\s\S]*395\.9893 DUST, over its ten equal parts/);
     expect(v.badge.label).toBe('Building up');
   });
-  it('the ready wallet before it is full says when it will be', () => {
-    const v = cardView('ready', live(cardFromCheck(check('RAMPING', 1, 10), 'ready')), NOW, 'key A', NOW - 600);
-    expect(v.say).toMatch(/^Not full yet: every part is full on 25 December/);
-    expect(v.source).toBe('Live wallet · checked 10 min ago');
+  it('the ready wallet before it is full is "Almost ready", and says when; live cards carry no tag or time', () => {
+    const v = cardView('ready', live(cardFromCheck(check('RAMPING', 1, 10), 'ready')), NOW, 'key A');
+    expect(v.title).toBe('Almost ready');
+    expect(v.say).toMatch(/Every part is full on 25 December/);
+    expect(v.tag).toBe('');
+    expect(cardView('ready', live(cardFromCheck(check('READY', 1, 10), 'ready')), NOW).title).toBe('Ready, ten parts');
+  });
+  it('the Setup stages label: live, the one recording named, minutes since the kit asked, and failed checks', () => {
+    expect(liveLabel({ generatedAt: NOW - 7 * 60, refreshFailed: false }, NOW)).toBe('These are real wallets on a test network; the card marked Recording is not live. The kit last asked the network about them 7 min ago.');
+    expect(liveLabel({ generatedAt: NOW - 20, refreshFailed: false }, NOW)).toMatch(/about them less than a minute ago\.$/);
+    expect(liveLabel({ generatedAt: NOW - 125 * 60, refreshFailed: true }, NOW)).toMatch(/about them 2 h 5 min ago\. Its latest check of some of them failed; those cards say so\.$/);
+    const failed = cardView('working-one', { card: cardFromCheck(check('GENERATING', 1, 1, 1_000_000_000n), 'working-one'), error: 'x' }, NOW + 7200);
+    expect(failed.note).toMatch(/^The latest check of this wallet failed\. Shown: the last good one, from about 2 h ago\.$/);
+  });
+  it('each screen carries its one label, in its words', () => {
+    const src = (f: string) => readFileSync(join(SITE, f), 'utf8');
+    expect(src('assets/ten.js')).toContain("label('Recording', 'A real test on 13 December 2026, played back faster.')");
+    expect(src('assets/sign.js')).toContain("label('Real examples', 'The kit built these transactions. They can\\u2019t be signed here.')");
+    expect(src('assets/stages.js')).toContain("label('Live', liveLabel(live, now))");
+    expect(src('assets/wrong.js')).toMatch(/label\('Recording', `This happened to a real test wallet, .* Times are recorded; DUST amounts are calculated from them\. What it shows after \$\{through\} is calculated\.`\)/);
+    expect(src('index.html')).toContain('Everything in this demo comes from real wallets on test networks, apart from figures marked as calculated. Nothing is simulated.');
+    for (const f of ['ten.html', 'wrong.html', 'stages.html']) expect(src(f)).not.toMatch(/class="(banner|chip)"|refreshed every/);
   });
   it('stale after 90 minutes or a failed refresh', () => {
     expect(freshness({ generatedAt: NOW - 90 * 60, refreshFailed: false }, NOW).stale).toBe(false);

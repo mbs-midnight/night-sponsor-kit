@@ -6,8 +6,7 @@
 <title>Setup stages · Sponsor kit demo</title>
 <link rel="stylesheet" href="assets/app.css">
 <style>
-.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; }
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 16px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 16px; }
 .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
 .card .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .card h2 { margin: 0; font-size: 19px; }
@@ -20,20 +19,24 @@
 .fig { font-size: 13px; color: var(--ink-3); }
 .note { font-size: 13px; color: var(--ink-3); background: #F1F5F9; border-radius: 8px; padding: 8px 10px; }
 .card details { margin-top: auto; }
+.wrong { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.wrong h2 { margin: 0; font-size: 22px; } .wrong p { margin: 0; font-size: 15px; line-height: 1.5; }
+.cards.single { grid-template-columns: minmax(0, min(560px, 100%)); }
 </style>
 </head>
 <body>
 <div id="top" data-page="stages.html"></div>
 <main>
-  <div id="stale" class="stale" role="status" hidden></div>
-  <div class="top">
-    <div class="intro">
-      <h1>Setup stages</h1>
-      <p class="lead">Four live wallets and one recording, one for each stage. A wallet is ready to sponsor once its NIGHT is registered, split into equal parts, and each part has built up DUST.</p>
-    </div>
-    <div class="muted" style="font-size: 14px" id="fresh"></div>
+  <div class="intro">
+    <h1>Setup stages</h1>
+    <p class="lead">A wallet is ready to sponsor once its NIGHT is registered, split into equal parts, and each part has built up DUST. One wallet for each stage:</p>
   </div>
   <div class="cards" id="cards"></div>
+  <section class="wrong">
+    <h2>If something goes wrong</h2>
+    <p class="muted">A wallet registered more than once makes no DUST until it is fixed. <a href="wrong.html">See what that cost one wallet, and the fix</a>.</p>
+    <div class="cards" id="wrong"></div>
+  </section>
   <p class="muted" style="margin: 0; font-size: 14px; line-height: 1.5">If a live wallet leaves its stage (someone fixes the double registration, or the ready wallet spends), its card says so and shows its last snapshot from that stage, with the date.</p>
 </main>
 <script type="module" src="assets/stages.js"></script>
