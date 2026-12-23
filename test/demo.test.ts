@@ -223,6 +223,12 @@ describe('demo replays', () => {
 
 describe('demo: nothing committed under demo/ leaks', () => {
   const walk = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]));
+  it('the saved readings (not served yet) are free of addresses, keys, ids and the header name', () => {
+    const dir = join(SITE, '..', 'readings');
+    const files = walk(dir);
+    expect(files.length).toBeGreaterThan(0);
+    for (const f of files) expect([f, leaks(readFileSync(f, 'utf8'))]).toEqual([f, []]);
+  });
   it('every data file and page is free of addresses, keys, ids and the header name', () => {
     // Everything the deployment serves, the shipped live.json snapshot included; the fonts are binary.
     const files = walk(SITE).filter((f) => !f.endsWith('.woff2'));

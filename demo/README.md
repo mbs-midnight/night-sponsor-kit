@@ -57,6 +57,13 @@ Plain language on every screen; check's verdicts, wallet names and commands appe
   with `e2e/make-duplicate.ts`, 2026-12-23), key C (one part), key A (ten parts; also the
   Building up recording). A wallet with no stake address shows "Live wallet coming soon".
 
+## Readings for the replays (`readings/`, not served)
+
+- `key-d-wallet-2026-12-23.json`: a read-only sync of the replay wallet's own DUST coins (key D), through
+  Blockfrost's preprod indexer with `e2e/midnight/read-dust-preprod.mjs`. Both coins match the ledger
+  formula to 0.000001 DUST, including the old coin's decay, which the indexer doesn't report. To be used
+  in the replay with the final readings (26 to 29 December), worded as "read from the wallet".
+
 ## The scheduled job (`.github/workflows/demo.yml`)
 
 Every 30 minutes, and by hand. Read-only: Koios and the Midnight indexer.

@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "recorded": true,
+  "network": "preprod",
+  "wallet": "the replay wallet (key D), 1,000 NIGHT",
+  "what": "A read-only sync of the wallet's own DUST coins: both values observed, including the old coin's decay, which the indexer does not report.",
+  "readAt": "2026-12-23T19:55:12.869Z",
+  "valuedAt": "2026-12-23T19:54:48Z",
+  "valuedAtNote": "The wallet values its coins at the chain time it has synced to, 25 s before the read; both coins agree on that time.",
+  "coins": [
+    {
+      "coin": "new, from the fix",
+      "valueDust": 1554.501879,
+      "ratePerSecondDust": 0.008267,
+      "ctime": "2026-12-21T15:40:51.000Z",
+      "dtime": null
+    },
+    {
+      "coin": "old, from the registration (decaying)",
+      "valueDust": 508.370898,
+      "ratePerSecondDust": 0.008267,
+      "ctime": "2026-12-18T18:03:38.000Z",
+      "dtime": "2026-12-21T15:31:40.000Z"
+    }
+  ],
+  "totalDust": 2062.872777,
+  "formula": {
+    "rateSpeckPerStarPerS": 8267,
+    "oldAtValuedTimeDust": 508.370898,
+    "oldObservedMinusFormulaDust": 0.0,
+    "totalFormulaDust": 2062.872777,
+    "totalObservedMinusFormulaDust": 0.0,
+    "oldEmptyAt": "2026-12-24T12:59:42Z"
+  },
+  "sync": {
+    "indexer": "Blockfrost preprod (Midnight indexer, v4 GraphQL)",
+    "dustEventsReplayed": 612133,
+    "startedAtEvent": 1857961,
+    "tipEvent": 2470094,
+    "seconds": 646,
+    "rateLimited": false
+  },
+  "source": "e2e/midnight/read-dust-preprod.mjs, DUST wallet only (wallet SDK 2.0.1), started at the ledger-9 fork"
+}
