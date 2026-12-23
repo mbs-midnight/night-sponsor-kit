@@ -41,7 +41,7 @@ describe('waitText: the wait for Midnight, per network', () => {
   it('preprod gives the minimum and what the end-to-end measured', () => {
     expect(waitText(NETWORKS.preprod)).toBe('at least 12 h (13.1–13.5 h measured on preprod, Dec 2026)');
   });
-  it('mainnet gives only its minimum, never a testnet measurement', () => {
-    expect(waitText(NETWORKS.mainnet)).toBe('at least 12 h');
+  it('mainnet gives its minimum and its own measurement, never a testnet one', () => {
+    expect(waitText(NETWORKS.mainnet)).toBe('at least 12 h (about 12¼–12¾ h measured on mainnet, Dec 2026)');
   });
 });

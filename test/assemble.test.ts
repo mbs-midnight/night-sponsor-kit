@@ -6,6 +6,7 @@ import { runAssemble, summaryPathFor } from '../src/commands/assemble.js';
 import { decideSplit } from '../src/split/facts.js';
 import { summaryOf, textEnvelope } from '../src/split/summary.js';
 import { baseAddressOf } from '../src/cardano/address.js';
+import { RemoteError } from '../src/http.js';
 import { mutateBody, net, newKey, planFor, syntheticFacts, utxo, type Key } from './split-helpers.js';
 
 // Two payment keys sign (one UTXO each); the stake key never does.
@@ -14,11 +15,11 @@ const pay2 = newKey();
 const stake = newKey();
 const facts = syntheticFacts(stake, [utxo(pay1, stake, 3_000_000n, 1_000_000_000n), utxo(pay2, stake, 60_000_000n)]);
 const plan = planFor(facts, 4);
-const d = decideSplit(facts, { plan, ttlHours: 24, allowBeforeActive: false });
+const d = decideSplit(facts, { layout: plan, ttlHours: 24, allowBeforeActive: false });
 if (d.kind !== 'built') throw new Error(`fixture split not built: ${JSON.stringify(d)}`);
 const tx = d.built.tx;
 const txId = d.result.split.txId;
-const summary = summaryOf(facts, d.built, d.result.split, { plan, allowBeforeActive: false, now: new Date(facts.now * 1000) });
+const summary = summaryOf(facts, d.built, d.result.split, { allowBeforeActive: false, now: new Date(facts.now * 1000) });
 
 const vkeyWitness = (k: Key, id = txId): CSL.Vkeywitness => CSL.make_vkey_witness(CSL.TransactionHash.from_hex(id), k.priv);
 /** What a CIP-30 wallet returns from signTx(tx, true): a witness set. */
@@ -38,7 +39,10 @@ function signedTx(body: Uint8Array, ...ws: CSL.Vkeywitness[]): string {
   return toHex(concat(Uint8Array.of(0x84), p.body, fromHex(cip30(...ws)), Uint8Array.of(0xf5, 0xf6)));
 }
 
-async function run(files: Record<string, string>, txFile: string, witnesses: string[], opts: { out?: string; force?: boolean; summary?: string } = {}) {
+/** Cardano now, for the split's online re-check: by default exactly as when split ran. */
+interface Chain { live?: typeof facts.live; utxos?: typeof facts.utxos; down?: boolean }
+
+async function run(files: Record<string, string>, txFile: string, witnesses: string[], opts: { out?: string; force?: boolean; summary?: string; offline?: boolean } = {}, chain: Chain = {}) {
   const written = new Map<string, string>();
   const out: string[] = [];
   const err: string[] = [];
@@ -53,6 +57,13 @@ async function run(files: Record<string, string>, txFile: string, witnesses: str
     fileExists: () => false,
     log: (l) => out.push(l),
     error: (l) => err.push(l),
+    live: async () => chain.live ?? facts.live,
+    utxos: async () => {
+      if (chain.down) throw new RemoteError('Koios (test) answered HTTP 504 for /account_utxos');
+      return chain.utxos ?? facts.utxos;
+    },
+    // Never the network from a test.
+    fetcher: () => { throw new Error('a test reached the network'); },
   });
   return { code, written, out: out.join('\n'), err: err.join('\n') };
 }
@@ -158,5 +169,72 @@ describe('assemble', () => {
     const r = await run({ 'w1.hex': cip30(vkeyWitness(pay1)) }, 'lonely.cbor.hex', ['w1.hex']);
     expect(r.code).toBe(1);
     expect(r.err).toMatch(/assemble needs the summary split or register wrote/);
+  });
+
+  describe('re-checks Cardano for a split before writing (unless --offline)', () => {
+    const both = { 'w1.hex': cip30(vkeyWitness(pay1)), 'w2.hex': cip30(vkeyWitness(pay2)) };
+    const go = (chain: Chain, opts = {}) => run(both, 'split.cbor.hex', ['w1.hex', 'w2.hex'], opts, chain);
+
+    it('as when split ran: writes, and says what it checked', async () => {
+      const r = await go({});
+      expect(r.code).toBe(0);
+      expect(r.out).toMatch(/Checked Cardano preview just now: the key still has exactly one live registration, and every input is unspent, and it holds no cNIGHT the split leaves out/);
+    });
+    it('refuses when the key no longer has exactly one live registration', async () => {
+      const none = await go({ live: [] });
+      expect(none.code).toBe(2);
+      expect(none.err).toMatch(/now has no live registration.*UTXOs made now would not count.*Nothing was written/);
+      const two = await go({ live: [facts.live[0], { ...facts.live[0], ix: 1 }] });
+      expect(two.code).toBe(2);
+      expect(two.err).toMatch(/now has 2 live registrations.*treats a key with duplicates as unregistered.*Do not register again/);
+      expect(two.written.size).toBe(0);
+    });
+    it('a different single registration for the same DUST address: goes ahead, with a note', async () => {
+      const other = { ...facts.live[0], tx: 'c7'.repeat(32) };
+      const r = await go({ live: [other] });
+      expect(r.code).toBe(0);
+      expect(r.out).toMatch(new RegExp(`now ${other.tx}#0, not ${facts.live[0].tx}#${facts.live[0].ix} as when split ran, for the same DUST address mn_dust_preview1`));
+    });
+    it('a different single registration for another DUST address: refused, nothing written', async () => {
+      const other = { ...facts.live[0], tx: 'c7'.repeat(32), dust: '02'.repeat(33) };
+      const r = await go({ live: [other] });
+      expect(r.code).toBe(2);
+      expect(r.err).toMatch(/registration changed since split ran: now (c7)+#0 for DUST address mn_dust_preview1.*The split's DUST would go to the new address.*Nothing was written/);
+      expect(r.written.size).toBe(0);
+    });
+    it('a different registration and a summary that records no DUST key (made before this check): refused', async () => {
+      const old = { ...summary, registrationDust: undefined };
+      const r = await run({ ...both, 'split.summary.json': JSON.stringify(old) }, 'split.cbor.hex', ['w1.hex', 'w2.hex'], {}, { live: [{ ...facts.live[0], tx: 'c7'.repeat(32) }] });
+      expect(r.code).toBe(2);
+      expect(r.err).toMatch(/a DUST address the summary does not record.*cannot confirm the DUST address is the same/);
+    });
+    it('refuses when an input is already spent', async () => {
+      const r = await go({ utxos: facts.utxos.slice(1) });
+      expect(r.code).toBe(2);
+      expect(r.err).toMatch(new RegExp(`input\\(s\\) ${facts.utxos[0].tx}#0 are already spent.*split again`));
+      expect(r.written.size).toBe(0);
+    });
+    it('refuses when the split itself is already on chain', async () => {
+      const r = await go({ utxos: [{ ...facts.utxos[0], tx: txId, ix: 0 }] });
+      expect(r.code).toBe(2);
+      expect(r.err).toMatch(/already on chain.*Do not submit it again/);
+    });
+    it('warns, without refusing, about cNIGHT the split does not spend', async () => {
+      const late = utxo(pay1, stake, 2_000_000n, 7_000_000n);
+      const r = await go({ utxos: [...facts.utxos, late] });
+      expect(r.code).toBe(0);
+      expect(r.out).toMatch(new RegExp(`WARNING: .* now holds 7 NIGHT in 1 cNIGHT UTXO\\(s\\) this split does not spend \\(${late.tx}#0, 7 NIGHT\\).*outside the split's 4 UTXOs.*run split again`));
+      expect(r.written.has('signed.cbor.hex')).toBe(true);
+    });
+    it('a Koios failure is "could not run", with --offline as the way round', async () => {
+      const r = await go({ down: true });
+      expect(r.code).toBe(1);
+      expect(r.err).toMatch(/HTTP 504.*Retry, or pass --offline/);
+    });
+    it('--offline skips the reads and warns', async () => {
+      const r = await go({ live: [], utxos: [] }, { offline: true });
+      expect(r.code).toBe(0);
+      expect(r.out).toMatch(/WARNING: --offline: did not check Cardano preview.*exactly one live registration.*every input is unspent/);
+    });
   });
 });

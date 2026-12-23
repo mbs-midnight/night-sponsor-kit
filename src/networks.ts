@@ -41,6 +41,8 @@ export const NETWORKS: Record<NetworkKey, NetworkConfig> = {
     cnightPolicy: '0691b2fecca1ac4f53cb6dfb00b7013e561d1f34403b957cbb5af1fa',
     cnightAssetName: '4e49474854', // "NIGHT"
     waitHours: 12,
+    // Two keys, Dec 2026: a rotating removal and a registration first seen 12.26–12.51 h and 12.50–12.75 h after their blocks (15-minute polls; docs/e2e-mainnet.md).
+    waitMeasured: 'about 12¼–12¾ h measured on mainnet, Dec 2026',
     // Demeter (beta). The key goes in INDEXER_AUTH_HEADER, never in the URL.
     indexerUrl: 'https://midnight-mainnet.midnight-graphql-m1.dmtr.host/api/v4/graphql',
     indexerNeedsAuth: true,
@@ -112,7 +114,7 @@ export const DAPP = {
  */
 export const DUST_KEY_BYTES = 33;
 
-/** "at least 12 h (13.1–13.5 h measured on preprod, Dec 2026)" where the kit measured it, "at least 12 h" elsewhere: the wait, never as an estimate. */
+/** "at least 12 h (13.1–13.5 h measured on preprod, Dec 2026)": the wait, with the kit's measurement for the network, never as an estimate. */
 export function waitText(net: NetworkConfig): string {
   return `at least ${net.waitHours} h${net.waitMeasured ? ` (${net.waitMeasured})` : ''}`;
 }

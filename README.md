@@ -13,6 +13,8 @@ Status: v0.1. `plan`, `check`, `split` and `assemble` are here, and the
 Preview end-to-end test has passed ([docs/e2e-preview.md](docs/e2e-preview.md)).
 `register` is new, tested on Preprod
 ([docs/drafts/register-design.md](docs/drafts/register-design.md)).
+On mainnet, a duplicate removal and a register-then-split were measured on two keys
+([docs/e2e-mainnet.md](docs/e2e-mainnet.md)).
 The design is in [SPEC.md](SPEC.md).
 
 > **Measured for cNIGHT on Preview:** each cNIGHT UTXO backs its own DUST coin,
@@ -38,11 +40,11 @@ The design is in [SPEC.md](SPEC.md).
    cNIGHT into N equal UTXOs at your own address. Sign it with your wallet,
    hardware wallet or custodian, and `assemble` the signatures. There's no need to
    wait for Midnight first: it applies the registration before the split, and the
-   new UTXOs count from the split's block. This was measured on preprod and is not yet
-   measured on mainnet. Splitting then gives nothing up, because no DUST has been
+   new UTXOs count from the split's block. This was measured on preprod and on
+   mainnet. Splitting then gives nothing up, because no DUST has been
    generated yet.
 5. **Wait** once, at least 12 hours (2.5 on Preview), for Midnight to see both;
-   preprod measured 13.1–13.5 h in Dec 2026. Then the DUST ramps up, and `check`
+   mainnet measured about 12¼–12¾ h and preprod 13.1–13.5 h in Dec 2026. Then the DUST ramps up, and `check`
    says READY.
 
 ## Install
@@ -194,6 +196,7 @@ transaction doesn't re-create.
 
 ```bash
 night-sponsor-kit split stake1… --plan plan.json [--to addr1q…] [--ttl-hours 24] [--out split]
+night-sponsor-kit split stake1… --into 10 [...]   # no plan: all the cNIGHT held, in 10 equal UTXOs
 ```
 
 Builds an **unsigned** Conway transaction that spends every cNIGHT UTXO at the
@@ -205,8 +208,8 @@ spread over the N UTXOs; any other token comes back in the change.
 
 It refuses, with the reason (exit 2), unless the stake key has exactly one live
 registration on chain, Midnight has picked it up (or `--allow-before-active`: then
-only Cardano is asked; measured on preprod, not yet on mainnet), the key
-holds at least the plan's cNIGHT and enough ADA, and the N outputs fit one
+only Cardano is asked; measured on preprod and mainnet), the key
+holds at least the plan's cNIGHT (with `--plan`) and enough ADA, and the N outputs fit one
 transaction.
 
 **What it checks on the encoded transaction before writing anything:**
@@ -240,16 +243,19 @@ valid for `--ttl-hours` (24 by default, for custodians who sign later).
 ## `assemble`
 
 ```bash
-night-sponsor-kit assemble split.cbor.hex <witness>… [--out signed]
+night-sponsor-kit assemble split.cbor.hex <witness>… [--out signed] [--offline]
 night-sponsor-kit assemble register.cbor.hex <witness>… [--offline]
 ```
 
 Combines the unsigned split or registration with the signatures into
 `signed.cbor.hex` and `signed.tx.json` (`Witnessed Tx ConwayEra`). It takes any
 mix of CIP-30 witness sets, cardano-cli or cardano-hw-cli witness files, and
-signed transactions. It needs no keys, and **does not submit**. For a split it
-reads no network; for a registration it reads Cardano once (see `register`)
-unless `--offline`.
+signed transactions. It needs no keys, and **does not submit**. It reads Cardano
+once unless `--offline`. For a registration, see `register`. For a split, it refuses
+if the stake key no longer has exactly one live registration, if that registration
+changed since `split` and names another DUST address, or if an input is already
+spent; and it warns if the key now holds cNIGHT the split doesn't spend (that cNIGHT
+stays as it is).
 
 It refuses (exit 2) a transaction whose id is not the one in
 `split.summary.json`, re-runs the split's checks on it, and refuses a witness

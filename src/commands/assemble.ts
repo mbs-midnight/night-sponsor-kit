@@ -1,14 +1,18 @@
 // night-sponsor-kit assemble <tx> <witness>… [--out signed] [--offline]
 // Combines an unsigned split or registration with witnesses. No keys, no submit.
-// For a split, no network. For a registration, one read of Koios first (the
-// key must still have no live registration) unless --offline. register-design.md §6.
+// Unless --offline, one read of Koios first: for a split, the key must still have
+// exactly one live registration and every input unspent; for a registration, no
+// live registration (register-design.md §6); for a deregistration, the
+// registrations as recorded.
 import { resolve } from 'node:path';
-import { baseKeyParts } from '../cardano/address.js';
+import { baseKeyParts, dustAddressOf } from '../cardano/address.js';
 import { CborError, toHex, txFromParts, txParts } from '../cardano/cbor.js';
 import { checkSplit, minFeeSigned, refOf, type StakeUtxo } from '../cardano/invariants.js';
 import { koiosClient, type Ratio } from '../cardano/koios.js';
 import { checkDeregister } from '../cardano/deregister-invariants.js';
 import { checkRegister } from '../cardano/register-invariants.js';
+import { starOf } from '../cardano/split-tx.js';
+import { stakeUtxos } from '../split/facts.js';
 import { cnightUtxos, liveRegistrations, registrationUtxos, type CnightUtxo, type Registration, type RegistrationUtxo } from '../cardano/registrations.js';
 import { DEREGISTER_SUMMARY_FORMAT, type DeregisterSummary } from '../deregister/summary.js';
 import { addKeyWitnesses, encodeWitnessSet, keyHashOf, readTx, readWitnesses, txIdOf, verifies, type KeyWitness, type ReadWitnessOptions } from '../cardano/witness.js';
@@ -23,7 +27,7 @@ export interface AssembleOptions {
   summary?: string;
   out?: string;
   force?: boolean;
-  /** register only: skip the online re-check for a live registration. */
+  /** Skip the online re-check of Cardano (prints a warning). */
   offline?: boolean;
   /** Hidden: assemble a SIMULATED register build (the e2e signing dry run). The result is never submittable. */
   allowSimulated?: boolean;
@@ -35,6 +39,8 @@ export interface AssembleDeps extends Pick<Deps, 'log' | 'error' | 'writeFile' |
   live?: (net: NetworkConfig, credential: string) => Promise<Registration[]>;
   /** The key's cNIGHT UTXOs now, for a rotating registration's re-check; replaces the Koios read (tests). */
   cnight?: (net: NetworkConfig, stake: string) => Promise<CnightUtxo[]>;
+  /** split's online re-check: every UTXO at the stake key now; replaces the Koios read (tests). */
+  utxos?: (net: NetworkConfig, stake: string) => Promise<StakeUtxo[]>;
   /** deregister's online re-check: the key's live registrations now; replaces the Koios read (tests). */
   registrations?: (net: NetworkConfig, credential: string) => Promise<{ live: RegistrationUtxo[]; tokenless: string[] }>;
 }
@@ -99,7 +105,6 @@ export async function runAssemble(txFile: string, witnessFiles: string[], opts: 
     const isRegister = summary.kind === 'night-sponsor-kit register' && summary.format === REGISTER_SUMMARY_FORMAT;
     const isDeregister = summary.kind === 'night-sponsor-kit deregister' && summary.format === DEREGISTER_SUMMARY_FORMAT;
     if (!isSplit && !isRegister && !isDeregister) throw new UsageError(`${summaryPath} is not a night-sponsor-kit split summary (format ${SPLIT_SUMMARY_FORMAT}), register summary (format ${REGISTER_SUMMARY_FORMAT}) or deregister summary (format ${DEREGISTER_SUMMARY_FORMAT})`);
-    if (opts.offline && isSplit) throw new UsageError('--offline is for a registration; assembling a split never reads the network');
     const net = NETWORKS[summary.network];
     if (!net) throw new UsageError(`${summaryPath} names an unknown network`);
 
@@ -114,7 +119,7 @@ export async function runAssemble(txFile: string, witnessFiles: string[], opts: 
     if (txId !== summary.txId) throw new Refused(`${txFile} is not the transaction the summary describes: its id is ${txId}, the summary's is ${summary.txId}. Run ${isSplit ? 'split' : isRegister ? 'register' : 'deregister'} again rather than editing either file.`);
 
     const signed = isSplit
-      ? assembleSplit(tx, txId, summary as SplitSummary, net, witnessFiles, read)
+      ? await assembleSplit(tx, txId, summary as SplitSummary, net, witnessFiles, read, opts, deps)
       : isRegister
         ? await assembleRegister(tx, txId, summary as RegisterSummary, net, witnessFiles, read, opts, deps)
         : await assembleDeregister(tx, txId, summary as DeregisterSummary, net, witnessFiles, read, opts, deps);
@@ -141,7 +146,7 @@ export async function runAssemble(txFile: string, witnessFiles: string[], opts: 
   }
 }
 
-function assembleSplit(tx: Uint8Array, txId: string, summary: SplitSummary, net: NetworkConfig, files: string[], read: Reader): Signed {
+async function assembleSplit(tx: Uint8Array, txId: string, summary: SplitSummary, net: NetworkConfig, files: string[], read: Reader, opts: AssembleOptions, deps: AssembleDeps): Promise<Signed> {
   const parts = txParts(tx);
   const unsigned = txFromParts({ ...parts, witnessSet: Uint8Array.of(0xa0) });
   const p = summary.params;
@@ -164,6 +169,8 @@ function assembleSplit(tx: Uint8Array, txId: string, summary: SplitSummary, net:
     throw new Refused(`missing the signature of payment key(s) ${missing.join(', ')}, which spend(s) ${where.join('; ')}. Sign with that key too and pass its witness.`);
   }
 
+  const after = await recheckSplit(txId, summary, net, opts, deps);
+
   // The same body bytes, the new witness set.
   const signed = txFromParts({ ...parts, witnessSet: encodeWitnessSet([...byKey.values()]) });
   if (txIdOf(signed) !== txId) throw new Error('the signed transaction id changed; this is a bug');
@@ -173,8 +180,68 @@ function assembleSplit(tx: Uint8Array, txId: string, summary: SplitSummary, net:
     tx: signed,
     notes,
     what: `${byKey.size} of ${required.size} payment-key signature(s)`,
-    after: [`Then run \`night-sponsor-kit check ${summary.stake}\`. Midnight sees the new UTXOs ${waitText(net)} after the split's block, and counts their DUST from that block. Do not register again.`],
+    after: [...after, `Then run \`night-sponsor-kit check ${summary.stake}\`. Midnight sees the new UTXOs ${waitText(net)} after the split's block, and counts their DUST from that block. Do not register again.`],
   };
+}
+
+/** A DUST key as its address, or the hex if it does not encode. */
+function dustShown(net: NetworkConfig, key: string): string {
+  try {
+    return dustAddressOf(net, key);
+  } catch {
+    return `key ${key}`;
+  }
+}
+
+/**
+ * split's online re-check, one read of Cardano: the key still has exactly one live
+ * registration, and every input is unspent (refused otherwise); cNIGHT the split
+ * doesn't spend is a warning. Returns the lines to print after writing.
+ */
+async function recheckSplit(txId: string, summary: SplitSummary, net: NetworkConfig, opts: AssembleOptions, deps: AssembleDeps): Promise<string[]> {
+  if (opts.offline) {
+    deps.log(`WARNING: --offline: did not check Cardano ${summary.network} since split ran (${summary.createdAt}): that the key still has exactly one live registration, that every input is unspent, and that it holds no cNIGHT the split leaves out. Run \`night-sponsor-kit check ${summary.stake}\` before you submit.`);
+    return [];
+  }
+  let live: Registration[];
+  let held: StakeUtxo[];
+  try {
+    const koios = (): ReturnType<typeof koiosClient> => koiosClient(deps.fetcher ?? ((u, i) => fetch(u, i)), net, deps.env ?? process.env);
+    live = deps.live ? await deps.live(net, summary.credential) : await liveRegistrations(koios(), net, summary.credential);
+    held = deps.utxos ? await deps.utxos(net, summary.stake) : await stakeUtxos(koios(), summary.stake);
+  } catch (e) {
+    if (!(e instanceof RemoteError)) throw e;
+    throw new UsageError(`${e.message}. assemble reads Cardano once to make sure the key still has exactly one live registration and the split's inputs are unspent. Retry, or pass --offline and run \`night-sponsor-kit check ${summary.stake}\` yourself before you submit.`);
+  }
+  const heldRefs = new Set(held.map(refOf));
+  if (held.some((u) => u.tx === txId)) throw new Refused(`this split (${txId}) is already on chain: its outputs are at the stake key. Do not submit it again. Run \`night-sponsor-kit check ${summary.stake}\`.`);
+  if (live.length !== 1) {
+    const what = live.length === 0 ? 'no live registration' : `${live.length} live registrations (${live.map(refOf).join(', ')})`;
+    throw new Refused(`stake key ${summary.stake} now has ${what} on Cardano ${summary.network}; split ran with exactly one (${summary.registration}). UTXOs made now would not count${live.length > 1 ? ', because Midnight treats a key with duplicates as unregistered' : ''}. Nothing was written. Run \`night-sponsor-kit check ${summary.stake}\`. Do not register again.`);
+  }
+  const spent = summary.inputs.filter((i) => !heldRefs.has(i.ref));
+  if (spent.length) throw new Refused(`input(s) ${spent.map((i) => i.ref).join(', ')} are already spent, so the chain would reject this split. Nothing was written. Run \`night-sponsor-kit check ${summary.stake}\`, then split again.`);
+
+  const after: string[] = [];
+  const inputRefs = new Set(summary.inputs.map((i) => i.ref));
+  const left = held.filter((u) => starOf(net, u) > 0n && !inputRefs.has(refOf(u)));
+  if (left.length) {
+    const star = left.reduce((s, u) => s + starOf(net, u), 0n);
+    deps.log(`WARNING: stake key ${summary.stake} now holds ${fromBaseUnits(star, 6)} NIGHT in ${left.length} cNIGHT UTXO(s) this split does not spend (${left.map((u) => `${refOf(u)}, ${fromBaseUnits(starOf(net, u), 6)} NIGHT`).join('; ')}), received after split ran. It stays as it is, outside the split's ${summary.plan.utxoCount} UTXOs. To include it, run split again instead of submitting this one.`);
+  }
+  let regNote = '';
+  if (refOf(live[0]) !== summary.registration) {
+    // A different single registration: the split still counts, but only for the DUST address it was built for.
+    const was = summary.registrationDust ?? undefined;
+    const now = live[0].dust;
+    const shown = (k: string | undefined): string => (k ? dustShown(net, k) : 'none readable');
+    if (!was || !now || was !== now) {
+      throw new Refused(`stake key ${summary.stake}'s registration changed since split ran: now ${refOf(live[0])} for DUST address ${shown(now)}, not ${summary.registration} for ${was ? dustShown(net, was) : 'a DUST address the summary does not record'}. ${!was || !now ? 'assemble cannot confirm the DUST address is the same' : 'The split\'s DUST would go to the new address'}. Nothing was written. Run \`night-sponsor-kit check ${summary.stake}\`, then split again if the new registration is the one you want. Do not register again.`);
+    }
+    regNote = ` (now ${refOf(live[0])}, not ${summary.registration} as when split ran, for the same DUST address ${dustShown(net, now)})`;
+  }
+  after.push(`Checked Cardano ${summary.network} just now: the key still has exactly one live registration${regNote}, and every input is unspent${left.length ? '' : ', and it holds no cNIGHT the split leaves out'}. Submit soon.`);
+  return after;
 }
 
 /** The UTXOs a register summary recorded: its inputs (the collateral is always one of them). */

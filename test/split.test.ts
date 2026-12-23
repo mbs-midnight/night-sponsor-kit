@@ -18,7 +18,7 @@ const built = (d: ReturnType<typeof decideSplit>) => {
 
 describe('split: building from recorded Preview facts', () => {
   const facts = splitFixture('with-ada-only-inputs');
-  const d = built(decideSplit(facts, { ...OPTS, plan: planFor(facts, 10) }));
+  const d = built(decideSplit(facts, { ...OPTS, layout: planFor(facts, 10) }));
   const tx = d.built.tx;
   const s = d.result.split;
 
@@ -62,7 +62,7 @@ describe('split: building from recorded Preview facts', () => {
   });
 
   it('round-trips to the summary, and the text envelope is what cardano-cli reads', () => {
-    const sum = summaryOf(facts, d.built, s, { plan: planFor(facts, 10), allowBeforeActive: false, now: new Date(facts.now * 1000) });
+    const sum = summaryOf(facts, d.built, s, { allowBeforeActive: false, now: new Date(facts.now * 1000) });
     expect(sum.txId).toBe(CSL.FixedTransaction.from_bytes(tx).transaction_hash().to_hex());
     const body = CSL.Transaction.from_bytes(tx).body();
     expect(sum.outputs.map((o) => o.lovelace)).toEqual(Array.from({ length: body.outputs().len() }, (_, i) => body.outputs().get(i).amount().coin().to_str()));
@@ -81,15 +81,15 @@ describe('split: building from recorded Preview facts', () => {
 
   it('spreads a surplus over the outputs and says so', () => {
     const plan = planFor(facts, 10, totalStar(facts) / 2n);
-    const b = built(decideSplit(facts, { ...OPTS, plan }));
-    expect(b.built.surplusStar).toBe(totalStar(facts) - plan.nightStar);
-    const sum = summaryOf(facts, b.built, b.result.split, { plan, allowBeforeActive: false, now: new Date() });
+    const b = built(decideSplit(facts, { ...OPTS, layout: plan }));
+    expect(b.built.surplusStar).toBe(totalStar(facts) - plan.nightStar!);
+    const sum = summaryOf(facts, b.built, b.result.split, { allowBeforeActive: false, now: new Date() });
     expect(summaryText(sum, { prefix: 'split', cbor: 'a', envelope: 'b' }).join('\n')).toMatch(/more than the plan's .* spread over the 10 UTXOs/);
   });
 
   it('consolidates a key whose cNIGHT is in many UTXOs (124 inputs) into the plan\'s count', () => {
     const many = splitFixture('many-cnight-utxos');
-    const b = built(decideSplit(many, { ...OPTS, plan: planFor(many, 10) }));
+    const b = built(decideSplit(many, { ...OPTS, layout: planFor(many, 10) }));
     expect(b.result.split.outputs.filter((o) => o.star > 0n)).toHaveLength(10);
     expect(b.result.split.inputs.length).toBeGreaterThanOrEqual(100);
   });
@@ -102,7 +102,7 @@ describe('split: selection without ADA-only inputs', () => {
     const other = { policy: 'cc'.repeat(28), name: '74657374', quantity: 7n };
     const otherName = { policy: net.cnightPolicy, name: '4e49474854', quantity: 5n };
     const f = syntheticFacts(stake, [utxo(pay, stake, 40_000_000n, 1_000_000_000n, [other, otherName]), utxo(pay, stake, 90_000_000n)]);
-    const b = built(decideSplit(f, { ...OPTS, plan: planFor(f, 5) }));
+    const b = built(decideSplit(f, { ...OPTS, layout: planFor(f, 5) }));
     expect(b.result.split.inputs).toHaveLength(1);
     const change = b.result.split.outputs[5];
     expect(change.assets.map((a) => `${a.policy}.${a.name}=${a.quantity}`).sort()).toEqual([`${other.policy}.${other.name}=7`, `${otherName.policy}.${otherName.name}=5`].sort());
@@ -115,44 +115,44 @@ describe('split: refusals (preconditions)', () => {
   const reason = (d: ReturnType<typeof decideSplit>): string => (d.kind === 'refused' ? d.reason : `not refused: ${d.kind}`);
 
   it('no live registration', () => {
-    expect(reason(decideSplit({ ...facts, live: [] }, { ...OPTS, plan }))).toMatch(/no live registration/);
+    expect(reason(decideSplit({ ...facts, live: [] }, { ...OPTS, layout: plan }))).toMatch(/no live registration/);
   });
   it('two live registrations', () => {
-    expect(reason(decideSplit({ ...facts, live: [facts.live[0], { ...facts.live[0], ix: 1 }] }, { ...OPTS, plan }))).toMatch(/2 live registrations.*duplicate registrations runbook.*Do not register again/);
+    expect(reason(decideSplit({ ...facts, live: [facts.live[0], { ...facts.live[0], ix: 1 }] }, { ...OPTS, layout: plan }))).toMatch(/2 live registrations.*duplicate registrations runbook.*Do not register again/);
   });
   it('Midnight has not picked the registration up, unless --allow-before-active', () => {
     const notYet = { ...facts, midnight: { status: { ...facts.midnight!.status, registered: false } } };
-    expect(reason(decideSplit(notYet, { ...OPTS, plan }))).toMatch(/Midnight has not picked up.*Do not register again/);
+    expect(reason(decideSplit(notYet, { ...OPTS, layout: plan }))).toMatch(/Midnight has not picked up.*Do not register again/);
     const following = { ...facts, midnight: { status: { ...facts.midnight!.status, utxoTxHash: 'ff'.repeat(32) } } };
-    expect(reason(decideSplit(following, { ...OPTS, plan }))).toMatch(/Midnight has not picked up/);
-    expect(decideSplit({ ...notYet, midnight: undefined }, { ...OPTS, plan, allowBeforeActive: true }).kind).toBe('built');
+    expect(reason(decideSplit(following, { ...OPTS, layout: plan }))).toMatch(/Midnight has not picked up/);
+    expect(decideSplit({ ...notYet, midnight: undefined }, { ...OPTS, layout: plan, allowBeforeActive: true }).kind).toBe('built');
   });
   it('too little ADA, with the shortfall', () => {
     const poor = splitFixture('too-little-ada');
-    expect(reason(decideSplit(poor, { ...OPTS, plan: planFor(poor, 10) }))).toMatch(/not enough ADA at the stake key: the split needs about [\d.]+ ADA more/);
+    expect(reason(decideSplit(poor, { ...OPTS, layout: planFor(poor, 10) }))).toMatch(/not enough ADA at the stake key: the split needs about [\d.]+ ADA more/);
   });
   it('N over the per-transaction limit, with the v0.2 message', () => {
     const pay = newKey();
     const stake = newKey();
     const f = syntheticFacts(stake, [utxo(pay, stake, 2_000_000n, 10_000_000_000n), utxo(pay, stake, 900_000_000_000n)]);
-    expect(reason(decideSplit(f, { ...OPTS, plan: planFor(f, 400) }))).toMatch(/400 cNIGHT outputs do not fit one transaction.*at most \d+ do.*v0\.2/);
+    expect(reason(decideSplit(f, { ...OPTS, layout: planFor(f, 400) }))).toMatch(/400 cNIGHT outputs do not fit one transaction.*at most \d+ do.*v0\.2/);
   });
   it('less cNIGHT than the plan', () => {
-    expect(reason(decideSplit(facts, { ...OPTS, plan: planFor(facts, 10, totalStar(facts) + 1n) }))).toMatch(/less than the plan's/);
+    expect(reason(decideSplit(facts, { ...OPTS, layout: planFor(facts, 10, totalStar(facts) + 1n) }))).toMatch(/less than the plan's/);
   });
   it('already split as planned', () => {
     const many = splitFixture('many-cnight-utxos');
     const n = many.utxos.filter((u) => starOf(net, u) > 0n).length;
-    expect(reason(decideSplit(many, { ...OPTS, plan: planFor(many, n) }))).toMatch(/already in \d+ equal UTXOs/);
+    expect(reason(decideSplit(many, { ...OPTS, layout: planFor(many, n) }))).toMatch(/already in \d+ equal UTXOs/);
   });
   it('no cNIGHT, cNIGHT behind a script, a TTL out of range', () => {
     const pay = newKey();
     const stake = newKey();
     const f = syntheticFacts(stake, [utxo(pay, stake, 90_000_000n)]);
-    expect(reason(decideSplit(f, { ...OPTS, plan: { ...planFor(f, 2, 2n) } }))).toMatch(/holds no cNIGHT/);
+    expect(reason(decideSplit(f, { ...OPTS, layout: { ...planFor(f, 2, 2n) } }))).toMatch(/holds no cNIGHT/);
     const script = utxo(pay, stake, 5_000_000n, 100n);
     script.address = bech32Encode('addr_test', Buffer.from(`10${'ee'.repeat(28)}${stake.hash}`, 'hex'));
-    expect(reason(decideSplit(syntheticFacts(stake, [script, utxo(pay, stake, 90_000_000n, 100n)]), { ...OPTS, plan: planFor(f, 3, 200n) }))).toMatch(/payment part is a script/);
+    expect(reason(decideSplit(syntheticFacts(stake, [script, utxo(pay, stake, 90_000_000n, 100n)]), { ...OPTS, layout: planFor(f, 3, 200n) }))).toMatch(/payment part is a script/);
     expect(() => buildSplit({ net, params: f.params, credential: stake.hash, utxos: [utxo(pay, stake, 9n, 9n)], n: 1, ttlHours: 0 })).toThrow(SplitRefused);
   });
 });
@@ -165,7 +165,7 @@ describe('split SECURITY: --to', () => {
   const f = syntheticFacts(stake, [utxo(pay, stake, 50_000_000n, 1_000_000_000n)]);
   const plan = planFor(f, 4);
   const refusedFor = (to: string): string => {
-    const d = decideSplit(f, { ...OPTS, plan, to });
+    const d = decideSplit(f, { ...OPTS, layout: plan, to });
     return d.kind === 'refused' ? d.reason : `not refused: ${d.kind}`;
   };
 
@@ -183,7 +183,7 @@ describe('split SECURITY: --to', () => {
   });
   it('accepts a --to that satisfies both, and destinationProblem agrees', () => {
     const to = baseAddressOf(net, pay.hash, stake.hash);
-    expect(decideSplit(f, { ...OPTS, plan, to }).kind).toBe('built');
+    expect(decideSplit(f, { ...OPTS, layout: plan, to }).kind).toBe('built');
     expect(destinationProblem(net, to, stake.hash, new Set([pay.hash]))).toBeUndefined();
     expect(destinationProblem(net, baseAddressOf(net, foreign.hash, stake.hash), stake.hash, new Set([pay.hash]))).toMatch(/payment key/);
   });
@@ -197,7 +197,7 @@ describe('split SECURITY: a hand-mutated body is refused', () => {
   const otherStake = newKey();
   const token = { policy: 'cc'.repeat(28), name: '74657374', quantity: 7n };
   const f = syntheticFacts(stake, [utxo(pay, stake, 30_000_000n, 1_000_000_000n, [token]), utxo(pay2, stake, 50_000_000n)]);
-  const d = built(decideSplit(f, { ...OPTS, plan: planFor(f, 4) }));
+  const d = built(decideSplit(f, { ...OPTS, layout: planFor(f, 4) }));
   const tx = d.built.tx;
   const ctx = contextFor(f, 4);
   const failuresOf = (t: Uint8Array): string[] => checkSplit(t, ctx).failures;

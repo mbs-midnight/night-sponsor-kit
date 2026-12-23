@@ -7,6 +7,8 @@ import { fromHex, toHex } from '../src/cardano/cbor.js';
 import { NETWORKS } from '../src/networks.js';
 import { BEFORE_ACTIVE_WARNING, runSplit, type SplitCliOptions } from '../src/commands/split.js';
 import type { SplitFacts } from '../src/split/facts.js';
+import type { SplitSummary } from '../src/split/summary.js';
+import { utxoSizes } from '../src/plan/model.js';
 import { net, newKey, splitFixture, totalStar } from './split-helpers.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,7 +30,7 @@ function run(address: string, opts: SplitCliOptions, facts?: SplitFacts, env: No
   const written = new Map<string, string>();
   const out: string[] = [];
   const err: string[] = [];
-  const files: Record<string, string> = { 'plan.json': planJson('preview', 10, facts ? totalStar(facts) : 1_000_000n), 'mainnet-plan.json': planJson('mainnet', 10, 1_000_000n) };
+  const files: Record<string, string> = { 'plan.json': planJson('preview', 10, facts ? totalStar(facts) : 1_000_000n), 'mainnet-plan.json': planJson('mainnet', 10, 1_000_000n), 'plan2.json': planJson('preview', 2, facts ? totalStar(facts) : 1_000_000n) };
   return runSplit(address, opts, {
     fetcher: async () => { throw new Error('no network in tests'); },
     env,
@@ -63,6 +65,24 @@ describe('split command', () => {
     expect(r.out).toContain('Nothing was signed or submitted.');
   });
 
+  it('--into N: no plan file, all the cNIGHT held in N equal UTXOs, and the summary says so', async () => {
+    const r = await run(facts.stake, { network: 'preview', into: '2' }, facts);
+    expect(r.err).toBe('');
+    expect(r.code).toBe(0);
+    const s = JSON.parse(r.written.get('split.summary.json')!) as SplitSummary;
+    expect(s.into).toBe(2);
+    expect(s.plan).toEqual({ utxoCount: 2, nightStar: totalStar(facts).toString() });
+    expect(s.surplusStar).toBe('0');
+    expect(s.outputs.filter((o) => o.cnightStar !== '0').map((o) => BigInt(o.cnightStar))).toEqual(utxoSizes(totalStar(facts), 2));
+    const text = r.written.get('split.summary.txt')!;
+    expect(text).toMatch(/Built with --into 2, not a plan: all the cNIGHT the stake key holds, in 2 equal UTXOs\./);
+    expect(text).not.toMatch(/more than the plan's/);
+    // A plan for the same layout builds the same body.
+    const fromPlan = await run(facts.stake, { network: 'preview', plan: 'plan2.json' }, facts);
+    expect(fromPlan.code).toBe(0);
+    expect(fromPlan.written.get('split.cbor.hex')).toBe(r.written.get('split.cbor.hex'));
+  });
+
   it('honors --out and --ttl-hours', async () => {
     const r = await run(facts.stake, { network: 'preview', plan: 'plan.json', out: 'mine', ttlHours: '2' }, facts);
     expect(r.code).toBe(0);
@@ -89,15 +109,16 @@ describe('split command', () => {
     expect(forced.written.get('split.summary.txt')).toMatch(/WARNING: built with --allow-before-active/);
   });
 
-  it('--allow-before-active: the preprod result, not yet mainnet, and no "unmeasured" left', async () => {
+  it('--allow-before-active: the preprod and mainnet results, and no "unmeasured" left', async () => {
     const notYet: SplitFacts = { ...facts, midnight: { status: { ...facts.midnight!.status, registered: false } } };
     const refused = await run(facts.stake, { network: 'preview', plan: 'plan.json' }, notYet);
     expect(refused.err).toMatch(/You don't need to wait: add --allow-before-active to split now/);
-    expect(refused.err).toMatch(/measured on preprod \(key A, 2026-12-17: .*all 10 UTXOs counted from the split's block\); not yet measured on mainnet/);
+    expect(refused.err).toMatch(/measured on preprod \(key A, 2026-12-17: .*all 10 UTXOs counted from the split's block\) and on mainnet \(Dec 2026: the same, with 2 UTXOs\)/);
     const forced = await run(facts.stake, { network: 'preview', plan: 'plan.json', allowBeforeActive: true }, { ...notYet, midnight: undefined });
     const summary = forced.written.get('split.summary.txt') ?? '';
-    expect(BEFORE_ACTIVE_WARNING).toMatch(/measured on preprod \(key A, 2026-12-17.*not yet measured on mainnet/);
-    expect(summary).toMatch(/the registration is in a block, and it is the key's only one.*not yet measured on mainnet/);
+    expect(BEFORE_ACTIVE_WARNING).toMatch(/measured on preprod \(key A, 2026-12-17.*and on mainnet \(Dec 2026: the same, with 2 UTXOs\)/);
+    expect(summary).toMatch(/the registration is in a block, and it is the key's only one.*and on mainnet \(Dec 2026: the same, with 2 UTXOs\)/);
+    for (const t of [BEFORE_ACTIVE_WARNING, summary, refused.err]) expect(t).not.toMatch(/not yet/);
     for (const t of [BEFORE_ACTIVE_WARNING, summary, refused.err]) expect(t).not.toMatch(/unmeasured|undocumented|may never count/);
   });
 
@@ -113,7 +134,9 @@ describe('split command', () => {
   });
 
   it('usage errors: no plan, a plan for another network, a bad TTL, existing files, a mainnet indexer without credentials', async () => {
-    expect((await run(facts.stake, { network: 'preview' }, facts)).err).toMatch(/--plan <plan.json> is required/);
+    expect((await run(facts.stake, { network: 'preview' }, facts)).err).toMatch(/give --plan <plan.json> .* or --into <N>/);
+    expect((await run(facts.stake, { network: 'preview', plan: 'plan.json', into: '3' }, facts)).err).toMatch(/give --plan or --into, not both/);
+    for (const bad of ['0', '-2', '2.5', 'ten', '']) expect((await run(facts.stake, { network: 'preview', into: bad }, facts)).err).toMatch(/--into must be a whole number of UTXOs, at least 1/);
     expect((await run(facts.stake, { network: 'preview', plan: 'mainnet-plan.json' }, facts)).err).toMatch(/the plan is for mainnet, and this address is on preview/);
     expect((await run(facts.stake, { network: 'preview', plan: 'plan.json', ttlHours: 'soon' }, facts)).err).toMatch(/--ttl-hours must be/);
     const exists = await run(facts.stake, { network: 'preview', plan: 'plan.json' }, facts, {}, ['split.tx.json']);
@@ -125,9 +148,10 @@ describe('split command', () => {
     expect(r.err).toMatch(/set INDEXER_AUTH_HEADER/);
   });
 
-  it('shows --allow-before-active in --help, measured on preprod and not on mainnet', () => {
+  it('shows --allow-before-active and --into in --help', () => {
     const help = execFileSync(process.execPath, ['--import', 'tsx', join(ROOT, 'src', 'cli.ts'), 'split', '--help'], { encoding: 'utf8', cwd: ROOT });
     expect(help).toContain('--to <address>');
-    expect(help.replace(/\s+/g, ' ')).toMatch(/--allow-before-active split once the registration is in a Cardano block, without asking Midnight whether it has applied it \(measured on preprod; not yet on mainnet\)/);
+    expect(help.replace(/\s+/g, ' ')).toMatch(/--allow-before-active split once the registration is in a Cardano block, without asking Midnight whether it has applied it \(measured on preprod and mainnet\)/);
+    expect(help.replace(/\s+/g, ' ')).toMatch(/--into <n> instead of --plan: split all the cNIGHT the stake key holds into n equal UTXOs/);
   });
 });
