@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup stages · Sponsor kit demo</title>
+<link rel="stylesheet" href="assets/app.css">
+<style>
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 16px; }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.card .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.card h2 { margin: 0; font-size: 19px; }
+.card .src { font-size: 13px; color: var(--muted); line-height: 1.45; }
+.card .say { margin: 0; font-size: 15px; line-height: 1.55; color: var(--ink-2); }
+.meter { display: flex; gap: 3px; height: 36px; background: #F1F5F9; border-radius: 6px; padding: 4px; }
+.meter > span { flex: 1 1 0; background: var(--line); border-radius: 3px; display: flex; align-items: flex-end; overflow: hidden; }
+.meter > span > span { width: 100%; }
+.small { font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; }
+.fig { font-size: 13px; color: var(--ink-3); }
+.note { font-size: 13px; color: var(--ink-3); background: #F1F5F9; border-radius: 8px; padding: 8px 10px; }
+.card details { margin-top: auto; }
+</style>
+</head>
+<body>
+<div id="top" data-page="stages.html"></div>
+<main>
+  <div id="stale" class="stale" role="status" hidden></div>
+  <div class="top">
+    <div class="intro">
+      <h1>Setup stages</h1>
+      <p class="lead">Four live wallets and one recording, one for each stage. A wallet is ready to sponsor once its NIGHT is registered, split into equal parts, and each part has built up DUST.</p>
+    </div>
+    <div class="muted" style="font-size: 14px" id="fresh"></div>
+  </div>
+  <div class="cards" id="cards"></div>
+  <p class="muted" style="margin: 0; font-size: 14px; line-height: 1.5">If a live wallet leaves its stage (someone fixes the double registration, or the ready wallet spends), its card says so and shows its last snapshot from that stage, with the date.</p>
+</main>
+<script type="module" src="assets/stages.js"></script>
+</body>
+</html>

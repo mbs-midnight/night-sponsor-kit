@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "kind": "repair",
+  "network": "preprod",
+  "builtAt": "2026-12-21T16:00:00Z",
+  "feeLovelace": "350936",
+  "validHours": 24,
+  "signers": {
+    "payment": 1,
+    "stake": true
+  },
+  "nightIn": "1000000000",
+  "nightOut": [
+    "1000000000"
+  ],
+  "removed": 2,
+  "returnedLovelace": "3172160",
+  "otherTokens": 0,
+  "checks": [
+    "outputs: one output per address that held cNIGHT, re-creating exactly the tokens of the cNIGHT UTXOs spent from that address, back to that address (a base address of this stake key whose payment key signs); last, the change, to such an address",
+    "every cNIGHT UTXO at the stake key is spent and re-created in this transaction; ADA in = ADA out + fee (the removed registrations' lovelace comes back in the change); every token in, less the burned auth tokens, comes back, and the change carries no cNIGHT",
+    "the validator inputs are exactly the key's live registrations except the kept one; the kept registration is not spent, and no other validator UTXO is",
+    "each spent registration carries a datum naming this stake key",
+    "mint is exactly −n of the auth token (policy = the validator script hash, empty name) for n spent registrations, and nothing else",
+    "one spend redeemer Constr0[] per spent registration and nothing else spent by script; one mint redeemer Burn = Constr1[]; each within its ceiling (2× the measured cost for this many inputs), the total within the per-transaction maximum",
+    "the only required signer is this stake key; no output pays the mapping validator",
+    "one ADA-only collateral UTXO at a signing payment key; total collateral = ⌈collateral % × fee⌉; the collateral return goes back to the same address",
+    "the witness set holds only the mapping script (as 258([script])) and the redeemers; the script data hash recomputes from them and the epoch cost model",
+    "no certificates, withdrawals, metadata, reference inputs, votes, proposals, donations or validity start; a TTL after the tip",
+    "fee = the minimum for this body, its execution units and its signatures; fits the maximum transaction size; every output holds its min-ADA",
+    "canonical CBOR (CIP-21), so hardware wallets can sign it"
+  ]
+}

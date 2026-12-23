@@ -1,0 +1,70 @@
+# Sponsor kit web demo (phase 1)
+
+A static site that shows what provisioning a DUST sponsor looks like, for commercial people and
+prospects. Spec: [docs/drafts/demo-spec.md](../docs/drafts/demo-spec.md). Not part of the npm package.
+
+**Not published.** GitHub Pages is not enabled. The workflow below is off until its repository
+variables are set.
+
+## Screens
+
+| Page | What it shows | Data |
+|---|---|---|
+| `index.html` How it works | The idea in three steps, and the estimator's mainnet example | static |
+| `ten.html` Ten at once | Ten parts carrying ten transactions; the eleventh waits | `data/replay-ten.json`, recorded on Preview |
+| `stages.html` Setup stages | Four live wallets and one recording, one per stage | `data/live.json` (the job), `data/recorded/building-up.json` |
+| `wrong.html` When it goes wrong | A wallet registered more than once, and the fix | `data/replay-wrong.json`: times recorded, DUST calculated |
+| `sign.html` What you would sign | Register, split and repair, in plain language | `data/sign-*.json`, from real builds on preprod |
+
+Plain language on every screen; check's verdicts, wallet names and commands appear only under
+"Engineer details".
+
+## Data
+
+- **Live** (`site/data/live.json`, not committed): `scripts/refresh.ts` runs the kit's own
+  `check --json` on each wallet in `wallets.json` and keeps only counts, amounts and times
+  (`scripts/card.ts`). A wallet whose check fails keeps its previous card; each keeps its last card
+  from its own stage. The output is refused if it contains an address, a 28- or 32-byte hex value,
+  the header name `dmtr-api-key` or any value from the env file.
+- **Recorded** (committed): `scripts/record.ts` turns one saved `check --json` into a dated card;
+  `scripts/fixtures.ts` turns the kit's summaries and the Preview concurrency run into the review
+  and replay files. The same leak scan runs on each, and `test/demo.test.ts` scans every file
+  under `site/`.
+- Stake addresses are not committed. The job reads them from the secret `DEMO_WALLET_STAKES`,
+  and a local run from `demo/wallets.local.json` (git-ignored), both `{"<wallet id>": "<stake address>"}`.
+  They are also scanned for in the output.
+- Two live wallets are not set up yet (no stake address): an operator wallet holding
+  cNIGHT that was never registered, and one registered twice on purpose with
+  `e2e/make-duplicate.ts`. Their cards say "Live wallet coming soon" until then.
+
+## The scheduled job (`.github/workflows/demo.yml`)
+
+Every 30 minutes, and by hand. Read-only: Koios and the Midnight indexer.
+
+| Repository setting | Turns on |
+|---|---|
+| variable `DEMO_REFRESH=true`, secrets `DEMETER_PREPROD_KEY` and `DEMO_WALLET_STAKES` | the checks |
+| variable `DEMO_PUBLISH=true` and Pages source "GitHub Actions" | deploying `demo/site` |
+| variable `DEMO_SITE_URL` | keeping the previous cards when a check fails |
+
+GitHub may delay scheduled runs, and it turns them off after 60 days without activity in the
+repository: a monthly commit or a manual run keeps it going. When a wallet leaves its stage, the
+job opens an issue.
+
+## Run it locally
+
+```bash
+npm run demo                                                      # serves demo/site on localhost:8080 and opens it
+npx tsx demo/scripts/refresh.ts --env-file .env.preprod-demeter   # refreshes demo/site/data/live.json
+npx vitest run test/demo.test.ts
+```
+
+The pages fetch their JSON, so open them through a server, not as files. The refresh reads the
+stake addresses from `demo/wallets.local.json`.
+
+## To do
+
+- After 26 December 2026: one read-only check of keys A and D. Key D confirms the end of the
+  replay (the old balance empty, the total growing): then move `recordedThrough` in
+  `replay-wrong.json`. Key A confirms Ready.
+- Create the two operator wallets.

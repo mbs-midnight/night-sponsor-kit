@@ -1,0 +1,30 @@
+{
+  "network": "preprod",
+  "wallets": [
+    {
+      "id": "not-started",
+      "stage": "not-started",
+      "stake": null,
+      "todo": "operator wallet holding cNIGHT, never registered: not created yet"
+    },
+    {
+      "id": "registered-twice",
+      "stage": "registered-twice",
+      "stake": null,
+      "todo": "operator wallet with two live registrations, made on purpose with e2e/make-duplicate.ts: not created yet"
+    },
+    {
+      "id": "one-part",
+      "stage": "working-one",
+      "stake": null,
+      "about": "live: a wallet registered once with its NIGHT in one part (preprod key C)"
+    },
+    {
+      "id": "ready",
+      "stage": "ready",
+      "stake": null,
+      "about": "live: a wallet split into ten parts, each full (preprod key A)"
+    }
+  ],
+  "stakes": "Stake addresses are not committed: the job reads them from the secret DEMO_WALLET_STAKES, locally from demo/wallets.local.json (git-ignored), as {\"<id>\": \"<stake address>\"}."
+}

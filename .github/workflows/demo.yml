@@ -1,0 +1,77 @@
+# The web demo's data: every 30 minutes, the kit's own `check --json` on the live preprod example wallets.
+# Read-only: it never builds, signs or submits. Both jobs are off until a repository variable turns them on:
+#   DEMO_REFRESH = 'true'  runs the checks (needs the secrets DEMETER_PREPROD_KEY, the Demeter indexer key, and
+#                          DEMO_WALLET_STAKES, {"<wallet id>": "<stake address>"}: addresses are not committed);
+#   DEMO_PUBLISH = 'true'  deploys demo/site to GitHub Pages (needs Pages set to "GitHub Actions").
+# DEMO_SITE_URL, once published, lets a run keep the previous cards when a check fails.
+name: Demo data
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: demo-data
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: vars.DEMO_REFRESH == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: The data now on the site
+        env:
+          SITE: ${{ vars.DEMO_SITE_URL }}
+        run: |
+          mkdir -p demo/out
+          if [ -n "$SITE" ]; then curl -fsSL "$SITE/data/live.json" -o demo/out/previous.json || rm -f demo/out/previous.json; fi
+      - name: Check the live wallets (read-only)
+        env:
+          DEMETER_KEY: ${{ secrets.DEMETER_PREPROD_KEY }}
+          DEMO_WALLET_STAKES: ${{ secrets.DEMO_WALLET_STAKES }}
+        run: |
+          umask 077
+          printf 'INDEXER_AUTH_HEADER=dmtr-api-key: %s\n' "$DEMETER_KEY" > demo/out/env
+          set +e
+          npx tsx demo/scripts/refresh.ts --env-file demo/out/env --previous demo/out/previous.json --left demo/out/left.txt
+          code=$?
+          rm -f demo/out/env
+          # 0 written; 1 written, a check failed and its previous card was kept; 3 a leak: nothing written.
+          if [ "$code" -ne 0 ] && [ "$code" -ne 1 ]; then exit "$code"; fi
+      - name: Open an issue for a wallet that left its stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -s demo/out/left.txt ] || exit 0
+          while read -r id; do
+            title="Demo wallet left its stage: $id"
+            open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq length)
+            if [ "$open" = "0" ]; then
+              gh issue create --title "$title" --body "The live example wallet \`$id\` is no longer at the stage its card stands for. The card now shows its last snapshot from that stage. Put the wallet back at its stage, or change demo/wallets.json."
+            fi
+          done < demo/out/left.txt
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: demo/site
+  deploy:
+    needs: refresh
+    if: vars.DEMO_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

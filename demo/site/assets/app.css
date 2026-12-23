@@ -1,0 +1,52 @@
+/* night-sponsor-kit demo: shared styles. Inter and IBM Plex Mono, slate ground, teal accent. */
+/* Fonts are served with the site (assets/fonts, SIL OFL 1.1): no request to a font service. */
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 400 700; font-display: swap; src: url('fonts/inter-latin-var.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('fonts/plexmono-400-latin.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url('fonts/plexmono-500-latin.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+:root {
+  --ink: #0F172A; --ink-2: #1E293B; --ink-3: #334155; --muted: #475569; --line: #E2E8F0; --ground: #F4F5F7;
+  --teal: #0F766E; --teal-ink: #115E59; --teal-soft: #CCFBF1; --blue: #2563EB; --red-ink: #991B1B; --red-soft: #FEE2E2;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: Inter, system-ui, sans-serif; }
+a { color: #0F5F59; } a:hover { color: #0B4743; }
+code { font-family: var(--mono); font-size: 0.92em; }
+.notice { background: var(--ink); color: #CBD5E1; font-size: 13px; line-height: 1.4; padding: 7px 24px; }
+.notice strong { color: #fff; font-weight: 600; }
+.wrap { max-width: 1200px; margin: 0 auto; }
+.bar { background: #fff; border-bottom: 1px solid var(--line); }
+.bar .wrap { padding: 8px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
+.brand { font-weight: 700; font-size: 16px; margin-right: 8px; }
+.nav { display: flex; flex-wrap: wrap; gap: 2px; font-size: 14px; flex: 1 1 auto; }
+.nav a { color: var(--ink-3); text-decoration: none; padding: 10px 12px; border-radius: 8px; font-weight: 500; min-height: 44px; display: inline-flex; align-items: center; }
+.nav a:hover { background: #E9ECF0; color: var(--ink); }
+.nav a[aria-current="page"] { background: #E9ECF0; color: var(--ink); }
+.net { font-size: 13px; font-weight: 600; color: #7C2D12; background: #FFEDD5; border: 1px solid #FDBA74; padding: 6px 10px; border-radius: 999px; }
+main { max-width: 1200px; margin: 0 auto; padding: 32px 24px 56px; display: flex; flex-direction: column; gap: 20px; }
+h1 { margin: 0; font-size: 34px; line-height: 1.15; letter-spacing: -0.01em; }
+.lead { margin: 0; font-size: 17px; line-height: 1.55; color: var(--muted); max-width: 780px; }
+.intro { display: flex; flex-direction: column; gap: 8px; }
+.panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+.banner { background: var(--ink-2); color: #F8FAFC; border-radius: 10px; padding: 12px 16px; font-size: 15px; line-height: 1.5; }
+.banner span { color: #CBD5E1; }
+.chip { font-size: 14px; color: var(--ink-3); background: var(--line); border-radius: 8px; padding: 8px 12px; align-self: flex-start; }
+.badge { font-size: 13px; font-weight: 700; padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
+.badge.gray { background: #F1F5F9; color: var(--ink-3); }
+.badge.red { background: var(--red-soft); color: var(--red-ink); }
+.badge.teal { background: var(--teal-soft); color: var(--teal-ink); }
+.badge.indigo { background: #E0E7FF; color: #3730A3; }
+.btn { font: inherit; font-weight: 600; background: var(--teal); color: #fff; border: 0; border-radius: 8px; padding: 0 18px; min-height: 44px; cursor: pointer; }
+.btn.ghost { background: #fff; color: var(--ink); border: 1px solid #CBD5E1; font-weight: 500; }
+.btn:focus-visible, .nav a:focus-visible, summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+details.eng { border-top: 1px solid var(--line); font-size: 13px; }
+details.eng > summary, details.box > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; color: var(--ink-3); }
+details.eng pre { margin: 0 0 6px; font-family: var(--mono); font-size: 12px; line-height: 1.6; color: var(--ink-3); white-space: pre-wrap; }
+details.box { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 4px 20px; }
+details.box ul { margin: 0 0 16px; padding-left: 20px; font-size: 14px; line-height: 1.7; color: var(--ink-3); }
+.stale { background: #FEF3C7; border: 1px solid #F59E0B; color: #78350F; padding: 12px 16px; border-radius: 10px; font-size: 15px; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--muted); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 640px) { h1 { font-size: 28px; } main { padding: 24px 16px 48px; } .bar .wrap, .notice { padding-left: 16px; padding-right: 16px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }

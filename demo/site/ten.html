@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ten at once · Sponsor kit demo</title>
+<link rel="stylesheet" href="assets/app.css">
+<style>
+.head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.caption { margin: 0; font-size: 18px; font-weight: 600; min-height: 28px; }
+.lanes { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; }
+.lane { display: flex; align-items: center; gap: 12px; }
+.lane .name { width: 56px; font-size: 14px; color: var(--muted); flex: none; }
+.track { flex: 1; height: 32px; background: #F1F5F9; border-radius: 8px; overflow: hidden; position: relative; }
+.fill { position: absolute; inset: 0; width: 0; transition: width 350ms ease-out, background 400ms; }
+.track .label { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 12px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.lane.taken .fill { width: 100%; background: var(--blue); } .lane.taken .label { color: #fff; }
+.lane.landed .fill { width: 100%; background: #047857; } .lane.landed .label { color: #fff; }
+.wait { margin-top: 6px; min-height: 32px; background: #FEF3C7; border: 1px dashed #D97706; border-radius: 8px; display: flex; align-items: center; padding: 6px 12px; font-size: 14px; font-weight: 600; color: #78350F; }
+.done { margin-top: 16px; background: #ECFDF5; border: 1px solid #6EE7B7; color: #065F46; border-radius: 12px; padding: 16px 20px; font-size: 22px; font-weight: 700; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="top" data-page="ten.html" data-net="Test network (Preview)"></div>
+<main>
+  <div class="intro">
+    <h1>Ten parts, ten transactions at once</h1>
+    <p class="lead">A sponsor's NIGHT is held in parts. Each part can pay for one transaction at a time, so ten parts can pay for ten at the same moment. The eleventh has to wait until a part is free.</p>
+  </div>
+  <div class="chip">Recorded on Preview, 13 December 2026: the sponsor's own transactions, not user transactions. Shown faster than real time.</div>
+  <section class="panel" style="padding: 24px">
+    <div class="head">
+      <p class="caption" id="caption" aria-live="polite"></p>
+      <button type="button" class="btn" id="play">Play again</button>
+    </div>
+    <div class="lanes" id="lanes"></div>
+    <div class="wait" id="wait" hidden>Transaction 11 has to wait until a part is free.</div>
+    <div class="done" id="done" hidden>All ten landed in one block.</div>
+  </section>
+  <details class="box">
+    <summary>Engineer details</summary>
+    <ul id="eng"></ul>
+  </details>
+</main>
+<script type="module" src="assets/ten.js"></script>
+</body>
+</html>
