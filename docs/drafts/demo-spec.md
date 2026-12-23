@@ -4,7 +4,7 @@
 
 The first screen shows exactly these two sentences, above everything else. They name no commands.
 
-**Status:** spec only. Building starts after the mainnet results are in and the go-ahead is given.
+**Status:** the mainnet results are in (docs/e2e-mainnet.md, PR #15); phase 1 is approved to build. Publishing the site needs a separate go-ahead.
 
 **Audience:** commercial people and prospects. It shows what provisioning a DUST sponsor looks like, on real preprod data, without a terminal. No code yet.
 
@@ -40,7 +40,7 @@ The first screen shows exactly these two sentences, above everything else. They 
 
    - Each card shows `check`'s verdict, its lines in plain language, and the per-UTXO DUST.
    - If a live wallet has left its stage (someone repaired the duplicate, or the ready key spent), its card says so and shows its last snapshot from that stage, with the date. The Action opens an issue.
-- **No screen attributes a duplicate to the cNgD DApp.** The duplicated example wallet is labeled as made with a test script.
+- **The demo's duplicates were made on purpose with a test script, so the demo says that. It doesn't discuss how duplicates happen on mainnet.** The duplicated example wallet is labeled as made with a test script.
 
 2. **Replay 1: key D, from 2026-12-18.** Key D's duplicates were made on purpose, with a test script, to measure what a duplicate costs. The replay says so on screen. About 90 s in total, at variable speed, with the clock slowing to near real time at each key event:
    - the registration;
