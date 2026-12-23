@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "network": "preprod",
+  "about": "A test wallet registered twice more on purpose, with e2e/make-duplicate.ts, to measure what it costs. Times are Cardano block times from the per-UTXO subscription; DUST totals are calculated from them with the ledger's formula.",
+  "source": "docs/drafts/deregister-keep-design.md §7: subscription at preprod blocks 3943700 and 3947175 (2026-12-22T15:17:36Z)",
+  "recordedFrom": "2026-12-18",
+  "recordedThrough": "2026-12-22",
+  "night": 1000,
+  "rateSpeckPerStarPerS": 8267,
+  "oldStart": 1797617018,
+  "countedAfterHours": 13.6,
+  "countedAfterText": "about 13.5–13.7 h later",
+  "oldStop": 1797867100,
+  "third": 1797867314,
+  "newStart": 1797867651,
+  "typicalFeeDust": 0.268784,
+  "typicalFeeSource": "NIGHT Estimator, call_typical (dailyDustBurn 268.7845 for 1,000 a day), mainnet, model 3.1.0, parameters as of block 3974100 (2026-12-21); read 2026-12-23"
+}

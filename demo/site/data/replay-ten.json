@@ -1,0 +1,93 @@
+{
+  "format": 1,
+  "recorded": true,
+  "network": "preview",
+  "startedAt": "2026-12-13T05:22:55.962Z",
+  "parts": 10,
+  "dustEach": 18.898883204733295,
+  "ratePerHour": 2.97612,
+  "builds": [
+    {
+      "k": 1,
+      "ms": 527,
+      "part": 4,
+      "refused": false,
+      "why": null
+    },
+    {
+      "k": 2,
+      "ms": 444,
+      "part": 1,
+      "refused": false,
+      "why": null
+    },
+    {
+      "k": 3,
+      "ms": 440,
+      "part": 2,
+      "refused": false,
+      "why": null
+    },
+    {
+      "k": 4,
+      "ms": 454,
+      "part": 5,
+      "refused": false,
+      "why": null
+    },
+    {
+      "k": 5,
+      "ms": 439,
+      "part": 3,
+      "refused": false,
+      "why": null
+    },
+    {
+      "k": 6,
+      "ms": 432,
+      "part": 8,
+      "refused": false,
+      "why": null
+    },
+    {
+      "k": 7,
+      "ms": 427,
+      "part": 9,
+      "refused": false,
+      "why": null
+    },
+    {
+      "k": 8,
+      "ms": 439,
+      "part": 10,
+      "refused": false,
+      "why": null
+    },
+    {
+      "k": 9,
+      "ms": 429,
+      "part": 7,
+      "refused": false,
+      "why": null
+    },
+    {
+      "k": 10,
+      "ms": 523,
+      "part": 6,
+      "refused": false,
+      "why": null
+    },
+    {
+      "k": 11,
+      "ms": 164,
+      "part": null,
+      "refused": true,
+      "why": "no free coin"
+    }
+  ],
+  "submitAllMs": 18389,
+  "blocks": [
+    519755
+  ],
+  "blockTime": "2026-12-13T05:23:06.000Z"
+}

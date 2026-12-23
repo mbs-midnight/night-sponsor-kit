@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>What you would sign · Sponsor kit demo</title>
+<link rel="stylesheet" href="assets/app.css">
+<style>
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 4px; align-self: flex-start; }
+.tabs button { font: inherit; font-weight: 600; font-size: 15px; border: 0; background: transparent; padding: 0 16px; min-height: 44px; cursor: pointer; border-radius: 8px; color: var(--ink-3); }
+.tabs button:hover { background: #E9ECF0; } .tabs button:focus-visible { outline: 2px solid var(--teal); }
+.tabs button[aria-selected="true"] { background: var(--ink); color: #fff; }
+.split { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.main { flex: 999 1 620px; min-width: 0; display: flex; flex-direction: column; gap: 18px; padding: 24px; }
+.ex { font-size: 13px; font-weight: 600; color: #92400E; background: #FEF3C7; padding: 5px 10px; border-radius: 6px; }
+.main h2 { margin: 0; font-size: 22px; } .main > p, .what { margin: 0; font-size: 16px; line-height: 1.6; color: var(--ink-2); }
+.io { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 16px; }
+.io h3 { margin: 0 0 8px; font-size: 14px; color: var(--muted); font-weight: 600; }
+.io .row { border-radius: 8px; padding: 10px 12px; font-size: 14px; margin-bottom: 8px; }
+.in .row { background: #F8FAFC; border: 1px solid var(--line); } .out .row { background: #F0FDFA; border: 1px solid var(--teal-soft); }
+dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; padding-top: 16px; border-top: 1px solid var(--line); }
+dt { font-size: 13px; color: var(--muted); } dd { margin: 0; font-size: 17px; font-weight: 600; }
+.after { font-size: 14px; line-height: 1.55; color: var(--ink-3); background: #F1F5F9; border-radius: 8px; padding: 12px 14px; }
+aside { flex: 1 1 300px; display: flex; flex-direction: column; gap: 10px; }
+aside h2 { margin: 0; font-size: 16px; }
+.ok { display: flex; gap: 10px; font-size: 14px; line-height: 1.45; }
+</style>
+</head>
+<body>
+<div id="top" data-page="sign.html"></div>
+<main>
+  <div class="intro">
+    <h1>What you would sign</h1>
+    <p class="lead">The kit prepares each transaction unsigned, checks it, and explains it to whoever signs. These are those explanations.</p>
+  </div>
+  <div class="tabs" role="tablist" aria-label="Transaction" id="tabs"></div>
+  <div class="split">
+    <section class="panel main" role="tabpanel" id="panel"></section>
+    <aside class="panel" id="checks"></aside>
+  </div>
+</main>
+<script type="module" src="assets/sign.js"></script>
+</body>
+</html>

@@ -67,7 +67,7 @@ The first screen shows exactly these two sentences, above everything else. They 
 
 **Secrets.** The Demeter key is a GitHub Actions secret, used through `--env-file` in the job. Before publishing, the job fails if any output contains the key or the header name. Koios is public. Phase 1 holds no seed.
 
-**Hosting.** GitHub Pages, from the Action's output.
+**Hosting.** Vercel, from `demo/site` as a static site (no build). The Action force-pushes its JSON to the `demo-data` branch, which the page reads from `raw.githubusercontent.com`, so a refresh needs no redeploy; if that can't be read, the page uses the snapshot shipped with the site and says so. Every page is `noindex` until the owner says otherwise.
 
 ## Phase 2: the live payoff only
 
@@ -98,7 +98,7 @@ Connecting a preprod wallet to build, sign and submit register, split or repair 
 
 | | Build | Run per month |
 |---|---|---|
-| Phase 1 | 5–8 dev-days: Action and JSON publishing 1, the three fixture summaries 0.5, front end with cards, freshness and review screen 2–3, two replays 2–3 | About $0: GitHub Pages and Actions, Demeter at about 4 wallets every 30 min, Koios public. Operator: keep the four live wallets at their stage, about 1 h a month |
+| Phase 1 | 5–8 dev-days: Action and JSON publishing 1, the three fixture summaries 0.5, front end with cards, freshness and review screen 2–3, two replays 2–3 | About $0: Vercel (static) and GitHub Actions, Demeter at about 4 wallets every 30 min, Koios public. Operator: keep the four live wallets at their stage, about 1 h a month |
 | Phase 2 gate | 1–2 dev-days | — |
 | Phase 2 after the gate | 6–10 dev-days: sponsor service from private-party 2–4, browser flow with the ephemeral key and the ten-at-once view 2–3, abuse limits and deploy 2–3 | Container and proof server (4–8 GB RAM), about $30–80. Sponsor DUST: free on preprod, regenerates. About 1 h a week of checking |
 

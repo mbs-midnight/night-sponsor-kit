@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "kind": "register",
+  "network": "preprod",
+  "builtAt": "2026-12-17T16:00:00Z",
+  "feeLovelace": "341021",
+  "validHours": 24,
+  "signers": {
+    "payment": 1,
+    "stake": true
+  },
+  "nightIn": "1000000000",
+  "nightOut": [
+    "1000000000"
+  ],
+  "depositLovelace": "1586080",
+  "otherTokens": 0,
+  "checks": [
+    "outputs: #0 the mapping validator with exactly 1,586,080 lovelace, one auth token and the inline datum for this stake key and this DUST key; then one output per address that held cNIGHT, re-creating exactly the tokens of the cNIGHT UTXOs spent from that address, back to that same address (a base address of this stake key whose payment key signs); last, the change, to a base address of this stake key whose payment key signs an input",
+    "every cNIGHT UTXO at the stake key is spent and re-created after the registration, in this transaction; every input is at a base address of this stake key; ADA in = ADA out + fee; every token in comes back in the re-created cNIGHT outputs or the change, and the change carries no cNIGHT",
+    "mint is exactly +1 auth token (policy = the validator script hash, empty name), and nothing else",
+    "the only required signer is this stake key",
+    "one ADA-only collateral UTXO at a signing payment key; total collateral = ⌈collateral % × fee⌉; the collateral return goes back to the same address",
+    "the witness set holds only the mapping script (as 258([script]), as cardano-cli writes it) and one Mint redeemer Constr0[] within the execution-unit ceiling; the script data hash recomputes from them and the epoch cost model",
+    "no certificates, withdrawals, metadata, reference inputs, votes, proposals, donations or validity start; a TTL after the tip",
+    "fee = the minimum for this body, its execution units and its signatures; fits the maximum transaction size and execution units; every output holds its min-ADA",
+    "canonical CBOR (CIP-21), so hardware wallets can sign it"
+  ]
+}

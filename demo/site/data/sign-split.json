@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "kind": "split",
+  "network": "preprod",
+  "builtAt": "2026-12-23T17:00:00Z",
+  "feeLovelace": "213065",
+  "validHours": 24,
+  "signers": {
+    "payment": 1,
+    "stake": false
+  },
+  "nightIn": "1000000000",
+  "nightOut": [
+    "100000000",
+    "100000000",
+    "100000000",
+    "100000000",
+    "100000000",
+    "100000000",
+    "100000000",
+    "100000000",
+    "100000000",
+    "100000000"
+  ],
+  "otherTokens": 0,
+  "checks": [
+    "every output pays a payment key that signs one of the inputs",
+    "every output carries the registered stake key",
+    "cNIGHT out = cNIGHT in, in exactly N outputs of equal size (±1 STAR) or the plan's sizes",
+    "every other token in the inputs comes back in the change",
+    "ADA in = ADA out + fee",
+    "no certificates, withdrawals, mint, metadata, scripts, collateral, reference inputs, required signers, votes or datums",
+    "fee = the minimum for this body with its signatures; fits the maximum transaction and value sizes; every output holds its min-ADA",
+    "canonical CBOR (CIP-21), so hardware wallets can sign it"
+  ]
+}
