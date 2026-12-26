@@ -156,7 +156,8 @@ describe('demo screens: plain words', () => {
     expect(src('assets/ten.js')).toContain("label('Recording', 'A real test on 13 December 2026, played back faster. The sponsor sent these ten itself; no users were involved.')");
     expect(src('assets/sign.js')).toContain("label('Real examples', 'The kit built these transactions. They can\\u2019t be signed here.')");
     expect(src('assets/stages.js')).toContain("label(...liveLabel(live, now, branch?.format === 1 ? 'branch' : 'snapshot'));");
-    expect(src('assets/wrong.js')).toMatch(/label\('Recording', `This happened to a real test wallet, .* Times are recorded; DUST amounts are calculated from them\. What it shows after \$\{through\} is calculated\.`\)/);
+    expect(src('assets/wrong.js')).toMatch(/label\('Recording', `This happened to a real test wallet, .* Times are recorded\. DUST was read from the wallet on \$\{day\(first\.at\)\.split\(' '\)\[0\]\} and \$\{day\(final\.at\)\}; every other amount is calculated from the times\.`\)/);
+    expect(src('assets/wrong.js') + src('wrong.html')).not.toMatch(/\bmeasured\b/);
     expect(src('index.html')).toContain('Everything in this demo comes from real wallets on test networks, apart from figures marked as calculated. Nothing is simulated.');
     for (const f of ['ten.html', 'wrong.html', 'stages.html']) expect(src(f)).not.toMatch(/class="(banner|chip)"|refreshed every/);
     // Setup stages says the registered-twice point once, on the card.
@@ -180,6 +181,26 @@ describe('demo replays', () => {
     expect(wrongTotals(wrong, wrong.newStart).total.toFixed(3)).toBe('2062.873');
     expect(new Date(wrongTotals(wrong, wrong.newStart).oldEmptyAt * 1000).toISOString()).toBe('2026-12-24T12:59:42.000Z');
     expect(wrong.newStart - wrong.oldStop).toBe(551);
+  });
+  it('when it goes wrong: both readings from the wallet match the formula and the saved files, and the replay ends at the last', () => {
+    const [first, final] = wrong.readings;
+    for (const [r, file] of [[first, '2026-12-23'], [final, '2026-12-26']]) {
+      const t = wrongTotals(wrong, r.at);
+      expect(t.total).toBeCloseTo(r.total, 5);
+      expect(t.neu).toBeCloseTo(r.neu, 5);
+      expect(t.old).toBeCloseTo(r.old ?? 0, 5);
+      const saved = json(`../readings/key-d-wallet-${file}.json`);
+      expect([Date.parse(saved.valuedAt) / 1000, saved.totalDust]).toEqual([r.at, r.total]);
+    }
+    expect(final.old).toBeNull();
+    expect(final.total).toBeGreaterThan(first.total);
+    const k = wrongKeyframes(wrong);
+    expect(clockAt(k, 90)).toBe(final.at);
+    expect(wrong.recordedThrough).toBe(new Date(final.at * 1000).toISOString().slice(0, 10));
+  });
+  it('the shipped snapshot has key A ready, with every part full', () => {
+    const v = cardView('ready', json('data/live.json').wallets.ready, NOW, 'key A');
+    expect([v.title, v.badge.label, v.figure]).toEqual(['Ready, ten parts', 'Working', 'Each 500 of 500 DUST']);
   });
   it('when it goes wrong: what it cost, in minutes and typical transactions at the estimator\'s mainnet fee', () => {
     const gapDust = wrongTotals(wrong, wrong.oldStop).total - wrongTotals(wrong, wrong.newStart).total;

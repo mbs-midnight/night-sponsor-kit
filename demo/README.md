@@ -29,7 +29,7 @@ The `demo-data` branch carries its own `vercel.json` that turns its deployments 
 | `index.html` How it works | The idea in three steps, and the estimator's mainnet example | static |
 | `ten.html` Ten at once | Ten parts carrying ten transactions; the eleventh waits | `data/replay-ten.json`, recorded on Preview |
 | `stages.html` Setup stages | Four live wallets and one recording, one per stage | `data/live.json` (the job), `data/recorded/building-up.json` |
-| `wrong.html` When it goes wrong | A wallet registered more than once, and the fix | `data/replay-wrong.json`: times recorded, DUST calculated |
+| `wrong.html` When it goes wrong | A wallet registered more than once, and the fix | `data/replay-wrong.json`: times recorded, DUST calculated, two totals read from the wallet |
 | `sign.html` What you would sign | Register, split and repair, in plain language | `data/sign-*.json`, from real builds on preprod |
 
 Plain language on every screen; check's verdicts, wallet names and commands appear only under
@@ -61,8 +61,10 @@ Plain language on every screen; check's verdicts, wallet names and commands appe
 
 - `key-d-wallet-2026-12-23.json`: a read-only sync of the replay wallet's own DUST coins (key D), through
   Blockfrost's preprod indexer with `e2e/midnight/read-dust-preprod.mjs`. Both coins match the ledger
-  formula to 0.000001 DUST, including the old coin's decay, which the indexer doesn't report. To be used
-  in the replay with the final readings (26 to 29 December), worded as "read from the wallet".
+  formula to 0.000001 DUST, including the old coin's decay, which the indexer doesn't report.
+- `key-d-wallet-2026-12-26.json`: the same sync three days later. The old coin is gone and the total is growing.
+
+The replay shows both totals (copied into `readings` in `site/data/replay-wrong.json`), worded as "read from the wallet".
 
 ## The scheduled job (`.github/workflows/demo.yml`)
 
@@ -91,9 +93,3 @@ npx vitest run test/demo.test.ts
 
 The pages fetch their JSON, so open them through a server, not as files. The refresh reads the
 stake addresses from `demo/wallets.local.json`.
-
-## To do
-
-- After 26 December 2026: one read-only check of keys A and D. Key D confirms the end of the
-  replay (the old balance empty, the total growing): then move `recordedThrough` in
-  `replay-wrong.json`. Key A confirms Ready.

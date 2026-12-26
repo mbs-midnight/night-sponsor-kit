@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "recorded": true,
+  "network": "preprod",
+  "wallet": "the replay wallet (key D), 1,000 NIGHT",
+  "what": "A second read-only sync of the wallet's own DUST coins, after the old balance ran out: the old coin is no longer listed, and the total is growing again.",
+  "readAt": "2026-12-26T16:55:37.276Z",
+  "valuedAt": "2026-12-26T16:55:00Z",
+  "valuedAtNote": "The coin's value matches the formula exactly at this time, 37 s before the read. The wallet's balance figure, valued at the read itself, was 3608.429762.",
+  "coins": [
+    {
+      "coin": "new, from the fix",
+      "valueDust": 3608.123883,
+      "ratePerSecondDust": 0.008267,
+      "ctime": "2026-12-21T15:40:51.000Z",
+      "dtime": null
+    }
+  ],
+  "oldCoin": "not listed (by the formula it was empty at 2026-12-24T12:59:42Z)",
+  "totalDust": 3608.123883,
+  "sync": {
+    "indexer": "Blockfrost preprod (Midnight indexer, v4 GraphQL)",
+    "dustEventsReplayed": 649363,
+    "startedAtEvent": 1857961,
+    "tipEvent": 2507324,
+    "seconds": 681,
+    "rateLimited": false
+  },
+  "source": "e2e/midnight/read-dust-preprod.mjs, DUST wallet only (wallet SDK 2.0.1), started at the ledger-9 fork"
+}

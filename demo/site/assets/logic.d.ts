@@ -2,7 +2,7 @@
 import type { Card } from '../../scripts/card.js';
 export interface Badge { label: string; tone: 'gray' | 'red' | 'teal' | 'indigo' }
 export interface CardView { title: string; tag: string; badge: Badge; say: string; bars: number[]; count: string; figure: string; note: string; eng: string }
-export interface WrongFixture { night: number; rateSpeckPerStarPerS: number; oldStart: number; countedAfterHours: number; oldStop: number; third: number; newStart: number; [k: string]: unknown }
+export interface WrongFixture { night: number; rateSpeckPerStarPerS: number; oldStart: number; countedAfterHours: number; oldStop: number; third: number; newStart: number; readings: { at: number; old: number | null; neu: number; total: number }[]; [k: string]: unknown }
 export interface TenFixture { parts: number; builds: { k: number; ms: number; part: number | null; refused: boolean }[]; [k: string]: unknown }
 export interface TenFrame { ms: number; taken: Record<number, number>; waiting: boolean; phase: 'free' | 'take' | 'wait' | 'send' | 'landed'; caption: string }
 export const SPECK_PER_DUST: number;
