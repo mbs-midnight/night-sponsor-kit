@@ -63,7 +63,7 @@ export function el(tag, attrs = {}, ...children) {
 }
 
 /**
- * The one label at the top of a screen that says what is real: "Recording.", "Live." or "Real examples.",
+ * The one label at the top of a screen that says what is real: "Recording.", "Real wallets on a test network, last checked 2 h ago." or "Real examples.",
  * then one plain sentence. Same place and style on every screen: the first thing in <main>.
  */
 export function label(kind, text) {

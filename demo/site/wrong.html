@@ -53,12 +53,13 @@ svg text { font-family: Inter, system-ui, sans-serif; }
       <div class="muted" style="font-size: 13px">About 90 s in all · slows down at each event</div>
     </div>
     <figure style="margin: 14px 0 0">
-      <svg id="chart" viewBox="0 0 1000 280" role="img" style="width: 100%; height: auto; display: block"></svg>
+      <svg id="chart" viewBox="0 0 1000 280" role="img" style="width: 100%; height: auto; display: block; overflow: visible"></svg>
       <figcaption class="legend">
         <span><i style="height: 3px; background: var(--teal)"></i>Total</span>
-        <span><i style="height: 0; border-top: 2px dashed #94A3B8"></i>Old balance, decaying (calculated)</span>
+        <span><i style="height: 0; border-top: 2px dashed #94A3B8"></i>Old balance, decaying</span>
         <span><i style="height: 2px; background: var(--blue)"></i>New balance, from the fix</span>
-        <span class="muted">Times recorded; DUST calculated from them.</span>
+        <span><i style="width: 10px; height: 10px; border: 2px solid var(--teal); border-radius: 50%; background: #fff; box-sizing: border-box"></i>Read from the wallet</span>
+        <span class="muted">Times recorded; lines calculated from them.</span>
       </figcaption>
     </figure>
   </section>
@@ -72,7 +73,7 @@ svg text { font-family: Inter, system-ui, sans-serif; }
       <h2 id="evtitle"></h2>
       <p id="evsay"></p>
       <div class="figs">
-        <div><div class="k">Total DUST <span class="tag">calculated</span></div><div class="v" id="evtotal"></div></div>
+        <div><div class="k">Total DUST <span class="tag" id="evsource">calculated</span></div><div class="v" id="evtotal"></div></div>
         <div><div class="k">Registrations</div><div class="v" id="evregs"></div></div>
       </div>
     </section>

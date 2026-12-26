@@ -1,4 +1,4 @@
-// demo: turn one saved `check --json` into a dated recording for a card the site can't keep live
+// demo: turn one saved `check --json` into a dated recording for a card no scheduled check can keep
 // (a wallet building up doesn't stay building up). Only the slim card is kept: no addresses or ids.
 //
 //   tsx demo/scripts/record.ts <check.json> <stage> <out.json> [--note <text>]

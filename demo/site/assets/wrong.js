@@ -22,6 +22,7 @@ if (!fx) {
   const txs = (v) => { const n = v / fx.typicalFeeDust; return fmt(n < 1000 ? Math.round(n) : Math.round(n / 100) * 100); };
   const gapDust = stop.total - wrongTotals(fx, fx.newStart).total;
   const peak = stop.total;
+  const [first, final] = fx.readings; // the wallet's own values, from two read-only syncs
   const yMax = Math.ceil((wrongTotals(fx, t1).total * 1.08) / 100) * 100;
   let W = 1000;
   const H = 280;
@@ -29,11 +30,11 @@ if (!fx) {
   const Y = (v) => 250 - (v / yMax) * 225;
 
   const through = day(Date.parse(fx.recordedThrough) / 1000);
-  label('Recording', `This happened to a real test wallet, ${day(Date.parse(fx.recordedFrom) / 1000).split(' ')[0]} to ${through}. Times are recorded; DUST amounts are calculated from them. What it shows after ${through} is calculated.`);
+  label('Recording', `This happened to a real test wallet, ${day(Date.parse(fx.recordedFrom) / 1000).split(' ')[0]} to ${through}. Times are recorded. DUST was read from the wallet on ${day(first.at).split(' ')[0]} and ${day(final.at)}; every other amount is calculated from the times.`);
 
   // The chart: totals sampled from the formula, drawn at the box's real width so its text stays readable.
   const chart = $('chart');
-  chart.setAttribute('aria-label', `Total DUST over time, calculated from the recorded times: it rises to ${fmt(peak)}, stops at the second registration, falls ${fmt(gapDust, 3)} until the fix, then holds until the old balance is gone on ${day(stop.oldEmptyAt)}, then grows.`);
+  chart.setAttribute('aria-label', `Total DUST over time, calculated from the recorded times: it rises to ${fmt(peak)}, stops at the second registration, falls ${fmt(gapDust, 3)} until the fix, then holds until the old balance is gone on ${day(stop.oldEmptyAt)}, then grows. Read from the wallet: ${fmt(first.total, 3)} on ${day(first.at)} and ${fmt(final.total, 3)} on ${day(final.at)}.`);
   const head = svg('line', { x1: 0, y1: 12, x2: 0, y2: 250, stroke: '#0F172A', 'stroke-width': 1.5 });
   const line = (fn, attrs) => {
     const pts = [];
@@ -57,6 +58,8 @@ if (!fx) {
     line((t) => (t < fx.oldStop ? NaN : wrongTotals(fx, t).old), { stroke: '#94A3B8', 'stroke-width': 2, 'stroke-dasharray': '6 5' });
     line((t) => (t < fx.newStart ? NaN : wrongTotals(fx, t).neu), { stroke: '#2563EB', 'stroke-width': 2 });
     line((t) => wrongTotals(fx, t).total, { stroke: '#0F766E', 'stroke-width': 3 });
+    for (const r of fx.readings) chart.append(svg('circle', { cx: X(r.at), cy: Y(r.total), r: 5, fill: '#fff', stroke: '#0F766E', 'stroke-width': 2 }));
+    text(W - 14, Y(final.total) - 8, `${fmt(final.total)} DUST`, { 'text-anchor': 'end' });
     const every = W < 640 ? 2 : 1;
     let k = 0;
     for (let d = Math.ceil(t0 / 86400) * 86400; d < t1; d += 86400, k++) {
@@ -77,7 +80,7 @@ if (!fx) {
     { title: 'Registered a third time', clock: iso(fx.third), regs: 3, b: B.fix, say: 'A third registration, also from the test script. Nothing builds up, and the balance starts to shrink.' },
     { title: 'Fixed: one kept, the others removed', clock: iso(fx.newStart), regs: 1, b: B.wait, say: 'One transaction keeps the first registration, removes the other two, and moves the NIGHT again so it counts from this moment.' },
     { title: `The gap: ${gapMin} minutes`, clock: `${iso(fx.oldStop).slice(11)} to ${iso(fx.newStart).slice(11)}`, regs: 1, b: B.wait, say: `From the second registration to the fix, ${gapMin} minutes passed with nothing counted: ${fmt(gapDust, 3)} DUST.` },
-    { title: 'Counting again', clock: `from ${iso(fx.newStart)}`, regs: 1, b: B.work, say: `A new balance builds up from the fix, and the old one shrinks just as fast. The total holds at ${fmt(wrongTotals(fx, fx.newStart).total, 3)} DUST until the old balance is gone on ${day(stop.oldEmptyAt)} at ${iso(stop.oldEmptyAt).slice(11)}, then grows again.` },
+    { title: 'Counting again', clock: `from ${iso(fx.newStart)}`, regs: 1, b: B.work, say: `A new balance built up from the fix while the old one shrank just as fast, so the total held: ${fmt(first.total, 3)} DUST, read from the wallet on ${day(first.at)}. The old balance ran out on ${day(stop.oldEmptyAt)} and the total grew again: ${fmt(final.total, 3)} DUST, read from the wallet on ${day(final.at)}.` },
   ];
 
   let p = 0;
@@ -99,6 +102,7 @@ if (!fx) {
     $('evbadge').textContent = e.b[0]; $('evbadge').className = `badge ${e.b[1]}`;
     $('evtitle').textContent = e.title; $('evsay').textContent = e.say;
     $('evtotal').textContent = `${fmt(wrongTotals(fx, t).total, 3)}${s === 5 ? ` (\u2212${fmt(gapDust, 3)})` : ''}`;
+    $('evsource').textContent = p >= END ? `read from the wallet, ${day(final.at)}` : 'calculated';
     $('evregs').textContent = String(e.regs);
     buttons.forEach((b, i) => { b.toggleAttribute('aria-current', i === s); if (i === s) b.setAttribute('aria-current', 'step'); b.classList.toggle('past', i < s); });
     $('play').textContent = playing ? 'Pause' : p >= END ? 'Play again' : 'Play';
@@ -127,13 +131,14 @@ if (!fx) {
   $('gaptext').textContent = `Enough for about ${txs(gapDust)} typical transactions.`;
   $('decaycost').textContent = `Up to ${fmt(Math.floor(peak))} DUST`;
   $('decaytext').textContent = `Enough for about ${txs(Math.floor(peak))} typical transactions.`;
-  $('decaywhy').textContent = `The fix restarts the count from zero while the old balance shrinks just as fast, so the total stays flat until ${day(stop.oldEmptyAt)} instead of growing.`;
+  $('decaywhy').textContent = `The fix restarted the count from zero while the old balance shrank just as fast, so the total stayed flat until ${day(stop.oldEmptyAt)} instead of growing.`;
   $('eng').append(
     el('li', {}, 'Preprod key D, 1,000 NIGHT. The extra registrations were made with e2e/make-duplicate.ts; the fix was deregister --keep, rotating.'),
     el('li', {}, `The gap is ${gap} s (${iso(fx.oldStop).slice(11)} to ${iso(fx.newStart).slice(11)}): ${fmt(gapDust, 3)} DUST at 1,000 NIGHT \u00d7 ${fx.rateSpeckPerStarPerS} SPECK per STAR per second.`),
     el('li', {}, `Typical transactions: DUST \u00f7 ${fx.typicalFeeDust} DUST, the typical fee on mainnet (${fx.typicalFeeSource}). Preprod fees may differ.`),
     el('li', {}, `Old output: ctime ${fx.oldStart}, dtime ${fx.oldStop}. New output: ctime ${fx.newStart}, initial value 0. From the per-UTXO subscription.`),
-    el('li', {}, `Generation ${fx.rateSpeckPerStarPerS} SPECK per STAR per second. After its dtime the old output decays at the same rate (ledger DustOutput::updated_value); the indexer doesn't report that value, so it is calculated. Empty at ${iso(stop.oldEmptyAt)}Z.`),
-    el('li', {}, `check said: WAIT, GENERATING, REGISTRATION FINDING (2, then 3 live), WAIT, GENERATING. Source: ${fx.source}.`),
+    el('li', {}, `Generation ${fx.rateSpeckPerStarPerS} SPECK per STAR per second. After its dtime the old output decays at the same rate (ledger DustOutput::updated_value); the indexer doesn't report that value, so the line is calculated. Empty at ${iso(stop.oldEmptyAt)}Z, by the formula.`),
+    el('li', {}, `Read from the wallet (read-only syncs of its DUST coins): ${iso(first.at)}Z, old ${first.old} + new ${first.neu} = ${first.total} DUST; ${iso(final.at)}Z, new ${final.neu} DUST, the old coin no longer listed. Both match the formula to 0.000001 DUST.`),
+    el('li', {}, `check said: WAIT, GENERATING, REGISTRATION FINDING (2, then 3 registrations), WAIT, GENERATING. Source: ${fx.source}.`),
   );
 }

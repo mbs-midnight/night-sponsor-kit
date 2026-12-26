@@ -21,7 +21,7 @@ createServer((req, res) => {
 }).listen(PORT, '127.0.0.1', () => {
   const url = `http://localhost:${PORT}/`;
   console.log(`Demo at ${url} (Ctrl-C to stop).`);
-  if (!existsSync(join(ROOT, 'data/live.json'))) console.log('No live data yet: the Setup stages cards are empty until `npx tsx demo/scripts/refresh.ts --env-file <env>` writes demo/site/data/live.json.');
+  if (!existsSync(join(ROOT, 'data/live.json'))) console.log('No wallet data yet: the Setup stages cards are empty until `npx tsx demo/scripts/refresh.ts --env-file <env>` writes demo/site/data/live.json.');
   const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
   execFile(opener, [url], () => {});
 });

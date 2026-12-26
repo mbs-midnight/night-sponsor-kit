@@ -1,10 +1,10 @@
 {
   "format": 1,
   "network": "preprod",
-  "about": "A test wallet registered twice more on purpose, with e2e/make-duplicate.ts, to measure what it costs. Times are Cardano block times from the per-UTXO subscription; DUST totals are calculated from them with the ledger's formula.",
+  "about": "A test wallet registered twice more on purpose, with e2e/make-duplicate.ts, to measure what it costs. Times are Cardano block times from the per-UTXO subscription; DUST totals are calculated from them with the ledger's formula, except the readings, which are the wallet's own values from two read-only syncs.",
   "source": "docs/drafts/deregister-keep-design.md §7: subscription at preprod blocks 3943700 and 3947175 (2026-12-22T15:17:36Z)",
   "recordedFrom": "2026-12-18",
-  "recordedThrough": "2026-12-22",
+  "recordedThrough": "2026-12-26",
   "night": 1000,
   "rateSpeckPerStarPerS": 8267,
   "oldStart": 1797617018,
@@ -13,6 +13,11 @@
   "oldStop": 1797867100,
   "third": 1797867314,
   "newStart": 1797867651,
+  "readings": [
+    { "at": 1798055688, "old": 508.370898, "neu": 1554.501879, "total": 2062.872777 },
+    { "at": 1798304100, "old": null, "neu": 3608.123883, "total": 3608.123883 }
+  ],
+  "readingsSource": "read-only syncs of the wallet's DUST coins on 2026-12-23 and 2026-12-26 (demo/readings/); old is null when the wallet no longer lists the old coin",
   "typicalFeeDust": 0.268784,
   "typicalFeeSource": "NIGHT Estimator, call_typical (dailyDustBurn 268.7845 for 1,000 a day), mainnet, model 3.1.0, parameters as of block 3974100 (2026-12-21); read 2026-12-23"
 }

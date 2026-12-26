@@ -1,4 +1,4 @@
-# The web demo's live data: every 30 minutes, the kit's own `check --json` on the live preprod example
+# The web demo's wallet data: every 3 hours, the kit's own `check --json` on the preprod example
 # wallets, slimmed to counts, amounts and times, force-pushed as live.json to the orphan `demo-data`
 # branch. The site (hosted on Vercel from demo/site) reads it from raw.githubusercontent.com, so a
 # refresh needs no redeploy. Read-only on the chains: it never builds, signs or submits.
@@ -10,7 +10,7 @@
 name: Demo data
 on:
   schedule:
-    - cron: '*/30 * * * *'
+    - cron: '17 */3 * * *'   # off the hour and half hour, where GitHub's delays are worst
   workflow_dispatch:
 permissions:
   contents: read
@@ -37,7 +37,7 @@ jobs:
           if git fetch -q --depth=1 origin demo-data 2>/dev/null; then
             git show origin/demo-data:live.json > demo/out/previous.json 2>/dev/null || rm -f demo/out/previous.json
           fi
-      - name: Check the live wallets (read-only)
+      - name: Check the example wallets (read-only)
         env:
           DEMETER_KEY: ${{ secrets.DEMETER_PREPROD_KEY }}
           DEMO_WALLET_STAKES: ${{ secrets.DEMO_WALLET_STAKES }}
@@ -56,7 +56,7 @@ jobs:
           git init -q -b demo-data
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          printf 'Live data for the sponsor kit demo. Written by .github/workflows/demo.yml; read by the site.\n' > README.md
+          printf 'Wallet data for the sponsor kit demo. Written by .github/workflows/demo.yml; read by the site.\n' > README.md
           # A data branch, no site: keep Vercel from deploying it on every push.
           printf '{"git":{"deploymentEnabled":false}}\n' > vercel.json
           git add -A && git commit -q -m "demo data $(date -u +%FT%TZ)"
@@ -70,6 +70,6 @@ jobs:
             title="Demo wallet left its stage: $id"
             open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq length)
             if [ "$open" = "0" ]; then
-              gh issue create --title "$title" --body "The live example wallet \`$id\` is no longer at the stage its card stands for. The card now shows its last snapshot from that stage. Put the wallet back at its stage, or change demo/wallets.json."
+              gh issue create --title "$title" --body "The example wallet \`$id\` is no longer at the stage its card stands for. The card now shows its last snapshot from that stage. Put the wallet back at its stage, or change demo/wallets.json."
             fi
           done < demo/out/left.txt
