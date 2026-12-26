@@ -135,6 +135,7 @@ describe('the subscription over the ws package (Demeter: header on the upgrade, 
     const { WebSocketServer } = await import('ws');
     const seen: { key?: string; protocol?: string; path?: string }[] = [];
     const wss = new WebSocketServer({
+      host: '127.0.0.1',
       port: 0,
       verifyClient: (info: { req: import('node:http').IncomingMessage }, cb: (ok: boolean, code?: number) => void) => {
         seen.push({ key: info.req.headers['dmtr-api-key'] as string | undefined, protocol: info.req.headers['sec-websocket-protocol'] as string | undefined, path: info.req.url });
