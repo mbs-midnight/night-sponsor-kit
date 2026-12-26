@@ -17,7 +17,6 @@ export function figure(card: Card, stage: string): string;
 export function cardView(stage: string, state: unknown, now: number, name?: string): CardView;
 export const LIVE_URL: string;
 export function liveLabel(live: { generatedAt: number; refreshFailed: boolean } | null, now: number, from?: 'branch' | 'snapshot'): [string, string];
-export function freshness(live: { generatedAt: number; refreshFailed: boolean } | null, now: number): { minutes: number | null; stale: boolean; failed: boolean; last: string | null };
 export function wrongTotals(fx: WrongFixture, t: number): { old: number; neu: number; total: number; oldEmptyAt: number };
 export function wrongKeyframes(fx: WrongFixture): [number, number][];
 export function clockAt(frames: [number, number][], p: number): number;

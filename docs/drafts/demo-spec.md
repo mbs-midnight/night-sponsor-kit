@@ -16,14 +16,13 @@ The first screen shows exactly these two sentences, above everything else. They 
 ## Phase 1: a static site, no server
 
 **How the data gets there.** A scheduled GitHub Action, on the same model as the estimator's `refresh.yml`:
-- Every 30 min it runs the kit's own `check --json` on the live example wallets. That is all it runs.
+- Every 3 hours it runs the kit's own `check --json` on the example wallets. That is all it runs.
 - It publishes the results as JSON next to the static site.
 - The browser only reads that JSON. No kit code runs in a browser.
 
 **Freshness.**
-- Every card shows "checked N min ago", taken from the JSON's own `now`.
-- After 90 min it shows a banner: "Data is stale: last checked at HH:MM UTC".
-- If a run fails, the previous JSON stays and the banner says the refresh failed.
+- The screen's label says "Real wallets on a test network, last checked N h ago", from the JSON's own time.
+- If a check fails, the previous card stays, and the label and the card say so.
 - GitHub may delay scheduled runs, and it disables them after 60 days without repository activity. A monthly keep-alive commit or a manual run covers that.
 
 **Screens**
@@ -32,14 +31,14 @@ The first screen shows exactly these two sentences, above everything else. They 
 
    | Stage | Source |
    |---|---|
-   | Not registered | Live: an operator key holding cNIGHT, never registered |
-   | Duplicated | Live: an operator key with two live registrations, made with `e2e/make-duplicate.ts` (testnets only) |
-   | Generating | Live: key C |
+   | Not registered | Checked: an operator key holding cNIGHT, never registered |
+   | Duplicated | Checked: an operator key with two registrations, made with `e2e/make-duplicate.ts` (testnets only) |
+   | Generating | Checked: key C |
    | Ramping | **Recorded,** labeled "Recorded on preprod, <date>". A ramping key doesn't stay ramping: it reaches its cap in about 7 days |
-   | Ready | Live: key B. Not key A, which is the phase 2 sponsor and spends its DUST |
+   | Ready | Checked: key A |
 
    - Each card shows `check`'s verdict, its lines in plain language, and the per-UTXO DUST.
-   - If a live wallet has left its stage (someone repaired the duplicate, or the ready key spent), its card says so and shows its last snapshot from that stage, with the date. The Action opens an issue.
+   - If a wallet has left its stage (someone repaired the duplicate, or the ready key spent), its card says so and shows its last snapshot from that stage, with the date. The Action opens an issue.
 - **The demo's duplicates were made on purpose with a test script, so the demo says that. It doesn't discuss how duplicates happen on mainnet.** The duplicated example wallet is labeled as made with a test script.
 
 2. **Replay 1: key D, from 2026-12-18.** Key D's duplicates were made on purpose, with a test script, to measure what a duplicate costs. The replay says so on screen. About 90 s in total, at variable speed, with the clock slowing to near real time at each key event:
@@ -98,7 +97,7 @@ Connecting a preprod wallet to build, sign and submit register, split or repair 
 
 | | Build | Run per month |
 |---|---|---|
-| Phase 1 | 5–8 dev-days: Action and JSON publishing 1, the three fixture summaries 0.5, front end with cards, freshness and review screen 2–3, two replays 2–3 | About $0: Vercel (static) and GitHub Actions, Demeter at about 4 wallets every 30 min, Koios public. Operator: keep the four live wallets at their stage, about 1 h a month |
+| Phase 1 | 5–8 dev-days: Action and JSON publishing 1, the three fixture summaries 0.5, front end with cards, freshness and review screen 2–3, two replays 2–3 | About $0: Vercel (static) and GitHub Actions, Demeter at about 4 wallets every 3 hours, Koios public. Operator: keep the four checked wallets at their stage, about 1 h a month |
 | Phase 2 gate | 1–2 dev-days | — |
 | Phase 2 after the gate | 6–10 dev-days: sponsor service from private-party 2–4, browser flow with the ephemeral key and the ten-at-once view 2–3, abuse limits and deploy 2–3 | Container and proof server (4–8 GB RAM), about $30–80. Sponsor DUST: free on preprod, regenerates. About 1 h a week of checking |
 
@@ -108,4 +107,4 @@ Connecting a preprod wallet to build, sign and submit register, split or repair 
 2. Variable speed in replay 1: play it at a fixed speed instead.
 3. Replay 2.
 
-Keep, whatever is cut: the first-screen notice, the live cards with freshness, replay 1, the review screen built from the real summary, and the test-network label.
+Keep, whatever is cut: the first-screen notice, the wallet cards with their last-checked time, replay 1, the review screen built from the real summary, and the test-network label.

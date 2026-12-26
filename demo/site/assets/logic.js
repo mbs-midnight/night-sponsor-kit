@@ -68,7 +68,7 @@ function say(stage, card) {
  */
 export function cardView(stage, state, now, name) {
   const title = TITLES[stage];
-  // `tag` marks the one card that is not live; live cards carry no per-card time (the screen's label has it).
+  // `tag` marks the one recorded card; checked cards carry no per-card time (the screen's label has it).
   if (!state || state.pending) {
     return { title, tag: '', badge: PENDING_BADGE[stage] ?? { label: 'Coming soon', tone: 'gray' }, say: PENDING_SAY[stage] ?? '', bars: [], count: '', figure: '', note: 'This wallet is not set up yet.', eng: state?.pending ? `to do: ${state.pending}` : '' };
   }
@@ -105,7 +105,7 @@ function engLines(c, name, extra) {
   return [
     name ? `wallet: ${name}` : null,
     `check: ${c.verdict}`,
-    `live registrations: ${c.registrations}`,
+    `registrations on Cardano: ${c.registrations}`,
     `generating outputs: ${c.parts.length}${c.decaying ? `, decaying: ${c.decaying}` : ''}`,
     `cNIGHT held: ${fmt(night(c.nightStar), 6)} NIGHT`,
     `read at: ${new Date(c.at * 1000).toISOString().slice(0, 13)}:00Z (to the hour)`,
@@ -113,7 +113,7 @@ function engLines(c, name, extra) {
   ].filter(Boolean).join('\n');
 }
 
-/** Where the live data is: the demo-data branch the scheduled job writes, read without a redeploy. */
+/** Where the checked wallets' data is: the demo-data branch the scheduled job writes, read without a redeploy. */
 export const LIVE_URL = 'https://raw.githubusercontent.com/mbs-midnight/night-sponsor-kit/demo-data/live.json';
 
 /**
@@ -127,16 +127,8 @@ export function liveLabel(live, now, from = 'branch') {
     const d = new Date(live.generatedAt * 1000);
     return [`Snapshot, taken ${day(live.generatedAt)} ${d.getUTCFullYear()}, ${hhmm(live.generatedAt)}`, `These are real wallets on a test network, as they were then. The card marked Recording is from earlier still.${failed}`];
   }
-  const m = Math.max(0, Math.floor((now - live.generatedAt) / 60));
-  const ago = m < 1 ? 'less than a minute ago' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`;
-  return ['Live', `These are real wallets on a test network; the card marked Recording is not live. The kit last asked the network about them ${ago}.${failed}`];
-}
-
-/** The page's freshness: minutes since the last refresh, and whether to show the stale banner. */
-export function freshness(live, now) {
-  if (!live) return { minutes: null, stale: true, failed: false, last: null };
-  const minutes = Math.max(0, Math.floor((now - live.generatedAt) / 60));
-  return { minutes, stale: minutes > 90 || live.refreshFailed, failed: Boolean(live.refreshFailed), last: hhmm(live.generatedAt) };
+  const h = Math.round((now - live.generatedAt) / 3600);
+  return [`Real wallets on a test network, last checked ${h < 1 ? 'less than 1 h' : `${h} h`} ago`, `The card marked Recording is from earlier.${failed}`];
 }
 
 // ---- When it goes wrong: totals from the recorded times, by the ledger's formula ----

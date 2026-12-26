@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { cardFromCheck, leaks, type Card } from '../demo/scripts/card.js';
 import { leftStage, merge, type Live, type WalletConfig } from '../demo/scripts/refresh.js';
 import { signFixture, tenFixture } from '../demo/scripts/fixtures.js';
-import { badge, cardView, clockAt, freshness, LIVE_URL, liveLabel, stepAt, tenFrames, wrongKeyframes, wrongTotals } from '../demo/site/assets/logic.js';
+import { badge, cardView, clockAt, LIVE_URL, liveLabel, stepAt, tenFrames, wrongKeyframes, wrongTotals } from '../demo/site/assets/logic.js';
 
 const SITE = join(import.meta.dirname, '..', 'demo', 'site');
 const json = (p: string) => JSON.parse(readFileSync(join(SITE, p), 'utf8'));
@@ -121,17 +121,20 @@ describe('demo screens: plain words', () => {
     expect(v.eng).toMatch(/wallet: key A[\s\S]*395\.9893 DUST, over its ten equal parts/);
     expect(v.badge.label).toBe('Building up');
   });
-  it('the ready wallet before it is full is "Almost ready", and says when; live cards carry no tag or time', () => {
+  it('the ready wallet before it is full is "Almost ready", and says when; checked cards carry no tag or time', () => {
     const v = cardView('ready', live(cardFromCheck(check('RAMPING', 1, 10), 'ready')), NOW, 'key A');
     expect(v.title).toBe('Almost ready');
     expect(v.say).toMatch(/Every part is full on 25 December/);
     expect(v.tag).toBe('');
     expect(cardView('ready', live(cardFromCheck(check('READY', 1, 10), 'ready')), NOW).title).toBe('Ready, ten parts');
   });
-  it('the Setup stages label: live from the data branch, or a dated snapshot when that cannot be read', () => {
-    expect(liveLabel({ generatedAt: NOW - 7 * 60, refreshFailed: false }, NOW)).toEqual(['Live', 'These are real wallets on a test network; the card marked Recording is not live. The kit last asked the network about them 7 min ago.']);
-    expect(liveLabel({ generatedAt: NOW - 20, refreshFailed: false }, NOW)[1]).toMatch(/about them less than a minute ago\.$/);
-    expect(liveLabel({ generatedAt: NOW - 125 * 60, refreshFailed: true }, NOW)[1]).toMatch(/about them 2 h 5 min ago\. The latest check of some of them failed; those cards say so\.$/);
+  it('the Setup stages label: when the wallets were last checked, from the data branch, or a dated snapshot when that cannot be read', () => {
+    const note = 'The card marked Recording is from earlier.';
+    const checked = (min: number, refreshFailed = false) => liveLabel({ generatedAt: NOW - min * 60, refreshFailed }, NOW);
+    expect(checked(180)).toEqual(['Real wallets on a test network, last checked 3 h ago', note]);
+    expect(checked(114)[0]).toMatch(/last checked 2 h ago$/);
+    expect(checked(7)[0]).toMatch(/last checked less than 1 h ago$/);
+    expect(checked(125, true)[1]).toBe(`${note} The latest check of some of them failed; those cards say so.`);
     const snap = liveLabel({ generatedAt: Date.UTC(2026, 11, 23, 18, 4) / 1000, refreshFailed: false }, NOW, 'snapshot');
     expect(snap).toEqual(['Snapshot, taken 23 December 2026, 18:04 UTC', 'These are real wallets on a test network, as they were then. The card marked Recording is from earlier still.']);
     expect(liveLabel(null, NOW)[0]).toBe('Unavailable');
@@ -139,7 +142,7 @@ describe('demo screens: plain words', () => {
     const failed = cardView('working-one', { card: cardFromCheck(check('GENERATING', 1, 1, 1_000_000_000n), 'working-one'), error: 'x' }, NOW + 7200);
     expect(failed.note).toMatch(/^The latest check of this wallet failed\. Shown: the last good one, from about 2 h ago\.$/);
   });
-  it('the site ships a snapshot of the live data, used when the data branch cannot be read', () => {
+  it('the site ships a snapshot of the wallet data, used when the data branch cannot be read', () => {
     const snap = json('data/live.json');
     expect(snap.format).toBe(1);
     expect(Object.keys(snap.wallets).sort()).toEqual(['not-started', 'one-part', 'ready', 'registered-twice']);
@@ -166,10 +169,18 @@ describe('demo screens: plain words', () => {
     expect(src('assets/sign.js')).toContain("el('dd', {}, `about ${fmt(Number(f.feeLovelace) / 1e6, 2)} ADA`)");
     expect(src('assets/sign.js')).toContain('`fee: ${ada(f.feeLovelace)} (${f.feeLovelace} lovelace)`');
   });
-  it('stale after 90 minutes or a failed refresh', () => {
-    expect(freshness({ generatedAt: NOW - 90 * 60, refreshFailed: false }, NOW).stale).toBe(false);
-    expect(freshness({ generatedAt: NOW - 91 * 60, refreshFailed: false }, NOW)).toMatchObject({ stale: true, minutes: 91 });
-    expect(freshness({ generatedAt: NOW, refreshFailed: true }, NOW)).toMatchObject({ stale: true, failed: true });
+  it('nothing the site says calls these wallets live, engineer details included', () => {
+    const w = json('data/live.json').wallets;
+    const said = [
+      ...liveLabel({ generatedAt: NOW - 7200, refreshFailed: true }, NOW), ...liveLabel({ generatedAt: NOW, refreshFailed: true }, NOW, 'snapshot'),
+      ...Object.values(w).flatMap((s) => { const v = cardView((s as { card: Card }).card.stage, s, NOW, 'key A'); return [v.title, v.tag, v.say, v.note, v.figure, v.eng]; }),
+      ...readdirSync(SITE).filter((n) => n.endsWith('.html')).map((f) => readFileSync(join(SITE, f), 'utf8').replace(/aria-live/g, '')),
+    ];
+    for (const t of said) expect(t).not.toMatch(/\blive\b/i);
+    expect(readFileSync(join(SITE, 'assets/wrong.js'), 'utf8')).not.toMatch(/\blive\b/i);
+  });
+  it('the job runs every 3 hours, away from the hour and the half hour', () => {
+    expect(readFileSync(join(SITE, '../../.github/workflows/demo.yml'), 'utf8')).toMatch(/- cron: '17 \*\/3 \* \* \*'/);
   });
 });
 

@@ -139,6 +139,6 @@ if (!fx) {
     el('li', {}, `Old output: ctime ${fx.oldStart}, dtime ${fx.oldStop}. New output: ctime ${fx.newStart}, initial value 0. From the per-UTXO subscription.`),
     el('li', {}, `Generation ${fx.rateSpeckPerStarPerS} SPECK per STAR per second. After its dtime the old output decays at the same rate (ledger DustOutput::updated_value); the indexer doesn't report that value, so the line is calculated. Empty at ${iso(stop.oldEmptyAt)}Z, by the formula.`),
     el('li', {}, `Read from the wallet (read-only syncs of its DUST coins): ${iso(first.at)}Z, old ${first.old} + new ${first.neu} = ${first.total} DUST; ${iso(final.at)}Z, new ${final.neu} DUST, the old coin no longer listed. Both match the formula to 0.000001 DUST.`),
-    el('li', {}, `check said: WAIT, GENERATING, REGISTRATION FINDING (2, then 3 live), WAIT, GENERATING. Source: ${fx.source}.`),
+    el('li', {}, `check said: WAIT, GENERATING, REGISTRATION FINDING (2, then 3 registrations), WAIT, GENERATING. Source: ${fx.source}.`),
   );
 }

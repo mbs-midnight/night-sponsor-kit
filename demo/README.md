@@ -28,7 +28,7 @@ The `demo-data` branch carries its own `vercel.json` that turns its deployments 
 |---|---|---|
 | `index.html` How it works | The idea in three steps, and the estimator's mainnet example | static |
 | `ten.html` Ten at once | Ten parts carrying ten transactions; the eleventh waits | `data/replay-ten.json`, recorded on Preview |
-| `stages.html` Setup stages | Four live wallets and one recording, one per stage | `data/live.json` (the job), `data/recorded/building-up.json` |
+| `stages.html` Setup stages | Four wallets checked on a schedule and one recording, one per stage | `data/live.json` (the job), `data/recorded/building-up.json` |
 | `wrong.html` When it goes wrong | A wallet registered more than once, and the fix | `data/replay-wrong.json`: times recorded, DUST calculated, two totals read from the wallet |
 | `sign.html` What you would sign | Register, split and repair, in plain language | `data/sign-*.json`, from real builds on preprod |
 
@@ -37,11 +37,11 @@ Plain language on every screen; check's verdicts, wallet names and commands appe
 
 ## Data
 
-- **Live**: the scheduled job force-pushes `live.json` to the orphan `demo-data` branch, and the
+- **Checked on a schedule**: the job force-pushes `live.json` to the orphan `demo-data` branch, and the
   Setup stages page reads it from `raw.githubusercontent.com`, so a refresh needs no redeploy. If
   that branch can't be read, the page uses the snapshot shipped with the site
   (`site/data/live.json`, committed) and its label says "Snapshot, taken <date and time>"
-  instead of "Live". `scripts/refresh.ts` runs the kit's own
+  instead of "Real wallets on a test network, last checked N h ago". `scripts/refresh.ts` runs the kit's own
   `check --json` on each wallet in `wallets.json` and keeps only counts, amounts and times
   (`scripts/card.ts`). A wallet whose check fails keeps its previous card; each keeps its last card
   from its own stage. The output is refused if it contains an address, a 28- or 32-byte hex value,
@@ -55,7 +55,7 @@ Plain language on every screen; check's verdicts, wallet names and commands appe
   They are also scanned for in the output.
 - The wallets behind the five cards: key E (holds cNIGHT, never registered), key F (registered twice on purpose
   with `e2e/make-duplicate.ts`, 2026-12-23), key C (one part), key A (ten parts; also the
-  Building up recording). A wallet with no stake address shows "Live wallet coming soon".
+  Building up recording). A wallet with no stake address shows "This wallet is not set up yet".
 
 ## Readings for the replays (`readings/`, not served)
 
@@ -68,7 +68,7 @@ The replay shows both totals (copied into `readings` in `site/data/replay-wrong.
 
 ## The scheduled job (`.github/workflows/demo.yml`)
 
-Every 30 minutes, and by hand. Read-only: Koios and the Midnight indexer.
+Every 3 hours at 17 minutes past (GitHub's delays are worst on the hour and half hour), and by hand. Read-only: Koios and the Midnight indexer.
 
 | Repository setting | What it is |
 |---|---|

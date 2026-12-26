@@ -1,4 +1,4 @@
-// demo: run the kit's own `check --json` on each live example wallet and write the site's live.json.
+// demo: run the kit's own `check --json` on each example wallet and write the site's live.json.
 // Reads Koios and the Midnight indexer only: never builds, signs or submits.
 //
 //   tsx demo/scripts/refresh.ts [--previous <live.json>] [--out <live.json>] [--env-file <file>] [--left <file>]
